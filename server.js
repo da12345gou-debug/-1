@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import dns from "node:dns";
 
+import { independentExtensionTools, proxyIndependentExtension } from "./tools/extension-branches.mjs";
+
 dns.setDefaultResultOrder("ipv4first");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -68,6 +70,8 @@ const tools = [
     cwd: path.join(__dirname, "tools", "extend")
   }
 ];
+
+tools.push(...independentExtensionTools(__dirname));
 
 const children = new Map();
 const imageExtensions = new Set([".png", ".jpg", ".jpeg", ".webp"]);
@@ -776,6 +780,14 @@ const server = http.createServer(async (req, res) => {
     if (mountedTool) {
       if (!isAuthorized(req)) {
         sendLocked(req, res);
+        return;
+      }
+      if (mountedTool.independentExtension) {
+        await proxyIndependentExtension(req, res, mountedTool, decodeURIComponent(url.pathname), {
+          ensureToolStarted, isBlockedToolPath, readRequestBuffer, sendJson,
+          rewriteToolText, copyProxyHeaders, isOwner, workbenchUserId, parseCookies,
+          ownerAccessPassword, accessPassword, extendDailyLimit
+        });
         return;
       }
       await proxyMountedTool(req, res, mountedTool, decodeURIComponent(url.pathname));

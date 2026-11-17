@@ -25,6 +25,21 @@ const tools = {
   }
 };
 
+Object.assign(tools, {
+  "extend-multi": {
+    title: "GTM全渠道一键延展工具",
+    kind: "Channel Extension · New",
+    desc: "多尺寸延展，可修改主标题和副标题。",
+    copiedUrl: "/tools/extend-multi/"
+  },
+  "extend-background": {
+    title: "GTM全渠道一键延展工具(仅底图)",
+    kind: "Background Extension · New",
+    desc: "仅延展底图，支持预设及自定义尺寸。",
+    copiedUrl: "/tools/extend-background/"
+  }
+});
+
 const loginView = document.querySelector("#loginView");
 const workbenchView = document.querySelector("#workbenchView");
 const unlockMessage = document.querySelector("#unlockMessage");
