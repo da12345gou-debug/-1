@@ -22,6 +22,7 @@ export function independentExtensionTools(root) {
     sourceUrl: `http://127.0.0.1:${tool.port}/`,
     path: "/",
     cwd: path.join(root, "tools", directory),
+    disabled: true,
     independentExtension: true
   }));
 }
@@ -73,6 +74,10 @@ function reserveBranchRun(req, tool, body, context) {
 }
 
 export async function proxyIndependentExtension(req, res, tool, pathname, context) {
+  if (tool.disabled) {
+    context.sendJson(res, 503, { error: "该工具暂不可用，请稍后再试。" }, req.method);
+    return;
+  }
   const upstreamPath = pathname.slice(tool.mountPath.length) || "/";
   if (["GET", "HEAD"].includes(req.method) && context.isBlockedToolPath(upstreamPath)) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });

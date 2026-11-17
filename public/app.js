@@ -29,12 +29,14 @@ Object.assign(tools, {
   "extend-multi": {
     title: "GTM全渠道一键延展工具",
     kind: "Channel Extension · New",
+    disabled: true,
     desc: "多尺寸延展，可修改主标题和副标题。",
     copiedUrl: "/tools/extend-multi/"
   },
   "extend-background": {
     title: "GTM全渠道一键延展工具(仅底图)",
     kind: "Background Extension · New",
+    disabled: true,
     desc: "仅延展底图，支持预设及自定义尺寸。",
     copiedUrl: "/tools/extend-background/"
   }
@@ -81,7 +83,7 @@ function requestJson(url, options = {}) {
 }
 
 function normalizeTool(value) {
-  return tools[value] ? value : "aggregate";
+  return tools[value] && !tools[value].disabled ? value : "aggregate";
 }
 
 function setStatus(key) {

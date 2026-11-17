@@ -480,6 +480,7 @@ async function serveIndex(req, res) {
 }
 
 async function checkTool(tool) {
+  if (tool.independentExtension && tool.disabled) return { ok: false, status: 503, disabled: true };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1200);
   try {

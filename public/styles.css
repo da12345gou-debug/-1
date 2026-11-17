@@ -688,3 +688,12 @@ body::before {
   background: #f3f4f6 !important;
   color: #6b7280 !important;
 }
+
+.tool-card.is-unavailable,
+.tool-card.is-unavailable:hover {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: #f3f4f6 !important;
+  border-color: #e5e7eb !important;
+  box-shadow: none !important;
+}
