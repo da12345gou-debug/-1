@@ -40,7 +40,7 @@ async function refreshBudget() {
 }
 function updateModelHint() {
   modelHint.textContent = modelInput.value === "gpt-image-2.5"
-    ? "请求 4K 高清 · ¥0.30 / 次，实际尺寸以返回为准。"
+    ? "¥0.30 / 次，实际尺寸以返回为准。"
     : "1K 标准 · ¥0.10 / 次";
   updateBudgetUI();
 }
@@ -206,14 +206,14 @@ function restoreButton() {
 
 function showResult(result) {
   resultFrame?.classList.add("has-result");
-  const label = result.modelLabel || (result.model === "gpt-image-2.5" ? "image2.5 4k" : "image1 1K");
+  const label = result.modelLabel || (result.model === "gpt-image-2.5" ? "image2.5 2k" : "image1 1K");
   resultMeta.hidden = false;
   resultMeta.textContent = label;
   resultImage.onload = () => {
     resultMeta.textContent = `${label} · 实际返回 ${resultImage.naturalWidth} × ${resultImage.naturalHeight} px`;
     const below4K = result.model === "gpt-image-2.5" && Math.max(resultImage.naturalWidth, resultImage.naturalHeight) < 3840;
     resultMeta.dataset.warning = String(below4K);
-    if (below4K) resultMeta.textContent += "（接口未返回 4K）";
+    if (below4K) resultMeta.textContent += "（接口返回尺寸小于请求尺寸）";
   };
   resultImage.src = result.image;
   modalImage.src = result.image;

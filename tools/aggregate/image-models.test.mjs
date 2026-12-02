@@ -23,6 +23,10 @@ test('each model uses its own credentials and ratio sizes; stale client size can
     }
   }
   assert.equal(resolveImageRequest({}, env).model, 'gpt-image-2-1K');
+  const renamed = resolveImageRequest({ model: 'gpt-image-2.5', layout: 'portrait', aspectRatio: '3:4' }, env);
+  assert.equal(renamed.modelLabel, 'image2.5 2k');
+  assert.equal(renamed.model, 'gpt-image-2.5');
+  assert.equal(renamed.size, '3072x4096');
 });
 test('missing 2.5 key cannot fall back to legacy; invalid model and ratio are rejected', () => {
   assert.throws(() => resolveImageRequest({ model: 'gpt-image-2.5' }, { OPENAI_API_KEY: 'legacy-only' }), /密钥尚未配置/);

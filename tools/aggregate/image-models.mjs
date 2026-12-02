@@ -1,6 +1,6 @@
 export const imageModels = {
   'gpt-image-2.5': {
-    label: 'image2.5 4k',
+    label: 'image2.5 2k',
     sizes: {
       '2:3': '2731x4096', '3:4': '3072x4096', '4:5': '3277x4096',
       '1:1': '4096x4096', '16:9': '4096x2304', '1:2': '4096x2048'
@@ -18,7 +18,7 @@ export const imageModels = {
 export function resolveImageRequest(body, env = process.env) {
   const model = body.model || env.OPENAI_IMAGE_MODEL || 'gpt-image-2-1K';
   if (!Object.hasOwn(imageModels, model)) {
-    throw Object.assign(new Error('请选择 image2.5 4k 或 image1 1K。'), { status: 400 });
+    throw Object.assign(new Error('请选择 image2.5 2k 或 image1 1K。'), { status: 400 });
   }
   const profile = imageModels[model];
   const layout = body.layout || body.fields?.layout || 'portrait';

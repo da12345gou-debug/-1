@@ -1,5 +1,5 @@
 ﻿import http from "node:http";
-import { readFile, readdir, stat as statFile } from "node:fs/promises";
+import { readFile, readdir, stat as statFile, writeFile, mkdir, utimes } from "node:fs/promises";
 import { createReadStream, createWriteStream, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -150,10 +150,10 @@ async function collectImagesFromDir(rootPath, sinceMs, tool, seen) {
   return images;
 }
 
-async function listGeneratedImages(days = 5, selectedDate = "") {
-  const lookbackDays = clampInteger(days, 1, 30, 5);
+async function listGeneratedImages(days = null, selectedDate = "") {
+  const lookbackDays = days === null || days === "" ? null : clampInteger(days, 1, 30, 5);
   if (selectedDate && !/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) throw new Error("日期格式无效");
-  const sinceMs = selectedDate ? Date.parse(`${selectedDate}T00:00:00+08:00`) : Date.now() - lookbackDays * 24 * 60 * 60 * 1000;
+  const sinceMs = selectedDate ? Date.parse(`${selectedDate}T00:00:00+08:00`) : lookbackDays ? Date.now() - lookbackDays * 24 * 60 * 60 * 1000 : 0;
   if (!Number.isFinite(sinceMs)) throw new Error("日期格式无效");
   const seen = new Set();
   const images = [];
@@ -168,7 +168,7 @@ async function listGeneratedImages(days = 5, selectedDate = "") {
     date: selectedDate || null,
     timezone: "Asia/Shanghai",
     total: filtered.length,
-    images: selectedDate ? filtered : filtered.slice(0, 1000)
+    images: filtered
   };
 }
 
@@ -780,6 +780,32 @@ async function handleGeneratedImage(req, res, url) {
   sendJson(res, 200, await listGeneratedImages(url.searchParams.get("days"), url.searchParams.get("date") || ""));
 }
 
+async function handleRestoreGeneratedImage(req, res) {
+  if (!isOwner(req)) return sendJson(res, 403, { error: "仅管理员可恢复已备份的图片。" });
+  const raw = await readRequestBuffer(req);
+  if (raw.length > 20 * 1024 * 1024) return sendJson(res, 413, { error: "图片备份过大。" });
+  let body;
+  try { body = JSON.parse(raw); } catch { return sendJson(res, 400, { error: "备份格式无效。" }); }
+  const tool = tools.find(item => item.id === body.toolId);
+  if (!tool || !/^[\w-]{1,128}\.png$/.test(body.filename || "") || typeof body.data !== "string") {
+    return sendJson(res, 400, { error: "备份图片信息无效。" });
+  }
+  const bytes = Buffer.from(body.data, "base64"), createdAt = new Date(body.createdAt);
+  if (!Number.isFinite(createdAt.getTime()) || bytes.length < 24 || !bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) {
+    return sendJson(res, 400, { error: "备份图片内容无效。" });
+  }
+  const target = path.join(toolOutputDir(tool), body.filename);
+  await mkdir(toolOutputDir(tool), { recursive: true });
+  try { await writeFile(target, bytes, { flag: "wx" }); }
+  catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    if (!(await readFile(target)).equals(bytes)) return sendJson(res, 409, { error: "同名图片已存在，未覆盖。" });
+    return sendJson(res, 200, { ok: true, restored: false });
+  }
+  await utimes(target, createdAt, createdAt);
+  sendJson(res, 200, { ok: true, restored: true });
+}
+
 async function handleGeneratedImageFile(req, res, url) {
   const found = await findGeneratedImage(url.searchParams.get("tool"), url.searchParams.get("path"));
   if (!found) {
@@ -843,6 +869,10 @@ const server = http.createServer(async (req, res) => {
     }
     if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/healthz") {
       sendJson(res, 200, { ok: true }, req.method);
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/admin/generated-images/restore") {
+      await handleRestoreGeneratedImage(req, res);
       return;
     }
     if (req.method === "GET" && ["/api/generated-images", "/api/admin/generated-images"].includes(url.pathname)) {
