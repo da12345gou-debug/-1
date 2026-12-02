@@ -10,6 +10,8 @@ import dns from "node:dns";
 import { independentExtensionTools, proxyIndependentExtension } from "./tools/extension-branches.mjs";
 import { GenerationBudget } from "./tools/generation-budget.mjs";
 import { readBudgetReceipts, budgetReceiptCookie } from "./tools/generation-budget-cookies.mjs";
+import { TrustedDevices } from "./tools/trusted-device.mjs";
+import { resolveGenerationModels } from "./tools/aggregate/image-models.mjs";
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -24,6 +26,7 @@ const accessPassword = String(process.env.WORKBENCH_ACCESS_PASSWORD || process.e
 const ownerAccessPassword = String(process.env.WORKBENCH_OWNER_PASSWORD || "").trim();
 if (!accessPassword) throw new Error("请通过部署环境配置 WORKBENCH_ACCESS_PASSWORD。");
 const budgetSecret = String(process.env.WORKBENCH_BUDGET_SECRET || ownerAccessPassword || accessPassword);
+const trustedDevices = new TrustedDevices(budgetSecret);
 const sharedDailyLimit = Number(process.env.SHARED_DAILY_LIMIT || 20);
 const sharedAggregateDailyLimit = Number(process.env.SHARED_AGGREGATE_DAILY_LIMIT || 5);
 const temporaryAggregateLimitDate = "2026-08-07";
@@ -573,6 +576,15 @@ function readRequestBuffer(req) {
   });
 }
 
+function isUnlimitedDevice(req) {
+  const local = host === "127.0.0.1" && process.env.WORKBENCH_UNLIMITED_LOCAL === "1" && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
+  return local || trustedDevices.allows(req.headers.cookie, workbenchUserId(req));
+}
+
+function budgetForDevice(req, budget) {
+  return isUnlimitedDevice(req) ? { ...budget, unlimited: true, dailyLimitFen: null, remainingFen: null } : { ...budget, unlimited: false };
+}
+
 async function proxyMountedTool(req, res, tool, pathname) {
   let upstreamPath = pathname.slice(tool.mountPath.length) || "/";
   if (upstreamPath === "/" && tool.path !== "/") upstreamPath = tool.path;
@@ -585,7 +597,7 @@ async function proxyMountedTool(req, res, tool, pathname) {
     await generationBudget.restoreReceipts(budgetUser, receipts);
   }
   if (req.method === "GET" && upstreamPath === "/api/budget") {
-    sendJson(res, 200, await generationBudget.status(budgetUser || workbenchUserId(req)));
+    sendJson(res, 200, budgetForDevice(req, await generationBudget.status(budgetUser || workbenchUserId(req))));
     return;
   }
   if ((req.method === "GET" || req.method === "HEAD") && isBlockedToolPath(upstreamPath)) {
@@ -630,11 +642,13 @@ async function proxyMountedTool(req, res, tool, pathname) {
     }
   } else if (req.method === "POST" && upstreamPath === "/api/generate") {
     if (["aggregate", "copy"].includes(tool.id)) {
-      const model = tool.id === "aggregate"
-        ? parsedBody?.model || "gpt-image-2-1K"
-        : process.env.OPENAI_IMAGE_MODEL || "gpt-image-2-1K";
-      const count = tool.id === "copy" && parsedBody?.mode === "v2" ? 2 : 1;
-      quota = await generationBudget.reserve(budgetUser, model, count);
+      let models;
+      try {
+        models = tool.id === "aggregate" ? resolveGenerationModels(parsedBody)
+          : Array(parsedBody?.mode === "v2" ? 2 : 1).fill(process.env.OPENAI_IMAGE_MODEL || "gpt-image-2-1K");
+      } catch (error) { sendJson(res, error.status || 400, { error: error.message }); return; }
+      quota = await generationBudget.reserveModels(budgetUser, models, { unlimited: isUnlimitedDevice(req) });
+      if (quota.budget) quota.budget = budgetForDevice(req, quota.budget);
     } else {
       quota = reserveSharedQuota(req, tool, parsedBody);
     }
@@ -656,7 +670,7 @@ async function proxyMountedTool(req, res, tool, pathname) {
     clearTimeout(timer);
   }
   if (quota.type === "shared" && quota.reserved && !upstream.ok) releaseSharedQuota(req, tool, quota.count);
-  if (quota.type === "money" && quota.reserved && !upstream.ok) quota.budget = await generationBudget.release(quota);
+  if (quota.type === "money" && quota.reserved && !upstream.ok) quota.budget = budgetForDevice(req, await generationBudget.release(quota));
   const contentType = upstream.headers.get("content-type") || "";
 
   if (
@@ -670,7 +684,7 @@ async function proxyMountedTool(req, res, tool, pathname) {
       try { text = JSON.stringify({ ...JSON.parse(text), budget: quota.budget }); } catch {}
     }
     const responseHeaders = copyProxyHeaders(upstream.headers, contentType);
-    if (quota.type === "money" && quota.reserved && upstream.ok) {
+    if (quota.type === "money" && quota.reserved && upstream.ok && !isUnlimitedDevice(req)) {
       const secure = req.headers["x-forwarded-proto"] === "https";
       responseHeaders["set-cookie"] = [...upstream.headers.getSetCookie(), budgetReceiptCookie(quota, budgetUser, budgetSecret, Date.now(), secure)];
     }
@@ -830,6 +844,27 @@ async function handleGeneratedImageFile(req, res, url) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
+    if (req.method === "POST" && url.pathname === "/api/admin/unlimited-device-grant") {
+      if (!isOwner(req)) return sendJson(res, 403, { error: "仅管理员可签发设备授权。" });
+      sendJson(res, 200, trustedDevices.createGrant());
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/device-unlimited/claim") {
+      if (!isAuthorized(req)) return sendLocked(req, res);
+      const body = JSON.parse(await readRequestBuffer(req));
+      const cookie = trustedDevices.claim(body.token, workbenchUserId(req), req.headers["x-forwarded-proto"] === "https");
+      if (!cookie) return sendJson(res, 400, { error: "设备授权已过期或已使用。" });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": cookie });
+      res.end(JSON.stringify({ ok: true, unlimited: true }));
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/device/setup") {
+      if (!isAuthorized(req)) return sendLocked(req, res);
+      const html = await readFile(path.join(publicDir, "device-setup.html"), "utf8");
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(html);
+      return;
+    }
     if (["GET", "HEAD"].includes(req.method) && ["/images", "/admin/images"].includes(url.pathname)) {
       const html = await readFile(path.join(publicDir, "admin-images.html"), "utf8");
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });

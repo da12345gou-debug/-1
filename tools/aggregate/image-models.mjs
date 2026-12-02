@@ -7,7 +7,7 @@ export const imageModels = {
     }
   },
   'gpt-image-2-1K': {
-    label: 'image1 1K',
+    label: 'image2 1k',
     sizes: {
       '2:3': '1024x1536', '3:4': '1024x1365', '4:5': '1024x1280',
       '1:1': '1024x1024', '16:9': '1536x864', '1:2': '1536x768'
@@ -15,10 +15,20 @@ export const imageModels = {
   }
 };
 
+export function resolveGenerationModels(body = {}) {
+  const count = body.imageCount === undefined ? 1 : body.imageCount;
+  if (!Number.isInteger(count) || count < 1 || count > 2) throw Object.assign(new Error('请选择生成 1 张或 2 张。'), { status: 400 });
+  const models = body.models === undefined ? Array(count).fill(body.model || 'gpt-image-2-1K') : body.models;
+  if (!Array.isArray(models) || models.length !== count || models.some(model => !Object.hasOwn(imageModels, model))) {
+    throw Object.assign(new Error('请选择有效的生图模型，并为每张图片设置模型。'), { status: 400 });
+  }
+  return models;
+}
+
 export function resolveImageRequest(body, env = process.env) {
   const model = body.model || env.OPENAI_IMAGE_MODEL || 'gpt-image-2-1K';
   if (!Object.hasOwn(imageModels, model)) {
-    throw Object.assign(new Error('请选择 image2.5 2k 或 image1 1K。'), { status: 400 });
+    throw Object.assign(new Error('请选择 image2.5 2k 或 image2 1k。'), { status: 400 });
   }
   const profile = imageModels[model];
   const layout = body.layout || body.fields?.layout || 'portrait';

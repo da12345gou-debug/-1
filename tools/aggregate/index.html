@@ -46,11 +46,11 @@
               <span id="modelLabel" class="field-label">生图模型</span>
               <span class="select-control">
                 <select id="imageModel" name="model" aria-labelledby="modelLabel" aria-describedby="modelHint">
-                  <option value="gpt-image-2-1K" selected>image1 1K</option>
+                  <option value="gpt-image-2-1K" selected>image2 1k</option>
                   <option value="gpt-image-2.5">image2.5 2k</option>
                 </select>
               </span>
-              <small id="modelHint">1K 标准 · ¥0.10 / 次</small>
+              <small id="modelHint">1k 标准，实际尺寸以返回为准。</small>
             </label>
             <div class="field ratio-field">
               <span id="ratioLabel" class="field-label">画面比例</span>
@@ -58,6 +58,15 @@
                 <select id="aspectRatio" name="aspectRatio" aria-labelledby="ratioLabel"></select>
               </span>
             </div>
+            <label class="field" for="imageCount">
+              <span id="imageCountLabel" class="field-label">生成张数</span>
+              <span class="select-control"><select id="imageCount" name="imageCount" aria-labelledby="imageCountLabel"><option value="1" selected>1 张</option><option value="2">2 张</option></select></span>
+            </label>
+            <label id="secondModelField" class="field second-model-field" for="secondImageModel" hidden>
+              <span id="secondModelLabel" class="field-label">第 2 张模型</span>
+              <span class="select-control"><select id="secondImageModel" name="secondModel" aria-labelledby="secondModelLabel" disabled><option value="gpt-image-2-1K">image2 1k</option><option value="gpt-image-2.5" selected>image2.5 2k</option></select></span>
+              <small>两张共用文案、画面设置和参考图。</small>
+            </label>
           </div>
 
           <div class="section-head">
@@ -148,10 +157,6 @@
             <button class="primary-button" type="submit">
               <span id="buttonText">生成 KV</span>
             </button>
-            <div class="usage-copy" aria-live="polite">
-              <span id="requestCost">本次 ¥0.10</span>
-              <small id="budgetStatus">每日限额 ¥5.00 · 正在读取剩余额度</small>
-            </div>
           </div>
           <p id="message" class="message"></p>
         </form>
@@ -174,6 +179,7 @@
             </button>
           </div>
           <p id="resultMeta" class="result-meta" role="status" hidden></p>
+          <div id="batchResults" class="batch-results" hidden></div>
         </aside>
       </section>
     </main>

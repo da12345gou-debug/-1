@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import dns from "node:dns";
-import { resolveImageRequest } from "./image-models.mjs";
+import { resolveImageRequest, resolveGenerationModels } from "./image-models.mjs";
 import { buildPrompt } from "./prompts.mjs";
 
 dns.setDefaultResultOrder("ipv4first");
@@ -206,7 +206,7 @@ async function fetchOpenAI(url, options = {}, attempts = 3) {
   throw lastError;
 }
 
-async function runGenerate(body) {
+async function runGenerateSingle(body) {
   const { apiKey, apiBaseUrl, model, modelLabel, layout, aspectRatio, size } = resolveImageRequest(body);
   const removeRobot = body.removeRobot === true;
   const prompt = buildPrompt({ ...body.fields, layout, aspectRatio, removeRobot });
@@ -305,11 +305,25 @@ async function runGenerate(body) {
   };
 }
 
+async function runGenerate(body) {
+  const models = resolveGenerationModels(body);
+  for (const model of models) resolveImageRequest({ ...body, model });
+  const outcomes = await Promise.allSettled(models.map(model => runGenerateSingle({ ...body, model })));
+  const images = [], errors = [];
+  outcomes.forEach((outcome, index) => {
+    if (outcome.status === "fulfilled") images.push({ ...outcome.value, index: index + 1 });
+    else errors.push({ index: index + 1, model: models[index], error: outcome.reason?.message || "生成失败" });
+  });
+  if (!images.length) throw new Error(errors.map(item => `第 ${item.index} 张：${item.error}`).join("；"));
+  return models.length === 1 ? { ...images[0], errors, requestedCount: 1 } : { images, errors, requestedCount: models.length };
+}
+
 async function handleGenerate(req, res) {
   try {
     if (!isAuthorized(req)) return sendJson(res, 401, { error: "请先输入访问密码。" });
     const body = JSON.parse(await readBody(req));
-    resolveImageRequest(body);
+    const models = resolveGenerationModels(body);
+    for (const model of models) resolveImageRequest({ ...body, model });
     if (!body.productImage && !existsSync(defaultProductPath)) {
       return sendJson(res, 400, { error: "请上传产品白底图，或补齐内置产品参考图。" });
     }

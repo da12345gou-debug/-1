@@ -11,20 +11,24 @@ const buttonText = document.querySelector("#buttonText");
 const modelInput = document.querySelector("#imageModel");
 const modelHint = document.querySelector("#modelHint");
 const resultMeta = document.querySelector("#resultMeta");
-const requestCost = document.querySelector("#requestCost");
-const budgetStatus = document.querySelector("#budgetStatus");
+const imageCountInput = document.querySelector("#imageCount");
+const secondModelInput = document.querySelector("#secondImageModel");
+const secondModelField = document.querySelector("#secondModelField");
+const batchResults = document.querySelector("#batchResults");
 let currentBudget = null;
 const defaultPrices = { "gpt-image-2-1K": 10, "gpt-image-2.5": 30 };
 const formatMoney = fen => `¥${(fen / 100).toFixed(2)}`;
 function currentPrice() {
-  return (currentBudget?.prices || defaultPrices)[modelInput.value];
+  const prices = currentBudget?.prices || defaultPrices;
+  return selectedModels().reduce((sum, model) => sum + prices[model], 0);
+}
+function selectedModels() {
+  return imageCountInput.value === "2" ? [modelInput.value, secondModelInput.value] : [modelInput.value];
 }
 function updateBudgetUI() {
   const cost = currentPrice();
-  requestCost.textContent = `本次 ${formatMoney(cost)}`;
-  if (currentBudget) budgetStatus.textContent = `今日剩余 ${formatMoney(currentBudget.remainingFen)} / ${formatMoney(currentBudget.dailyLimitFen)}`;
   if (form.dataset.generating === "true") return;
-  const insufficient = currentBudget && currentBudget.remainingFen < cost;
+  const insufficient = currentBudget && !currentBudget.unlimited && currentBudget.remainingFen < cost;
   form.querySelector(".actions .primary-button").disabled = Boolean(insufficient);
   buttonText.textContent = insufficient ? "额度不足" : "生成 KV";
 }
@@ -34,17 +38,23 @@ async function refreshBudget() {
     if (!response.ok) throw new Error("额度暂不可用");
     currentBudget = await response.json();
     updateBudgetUI();
-  } catch {
-    budgetStatus.textContent = "每日限额 ¥5.00 · 暂未读取剩余额度";
-  }
+  } catch { /* The server still enforces the limit when balance lookup is unavailable. */ }
 }
 function updateModelHint() {
   modelHint.textContent = modelInput.value === "gpt-image-2.5"
-    ? "¥0.30 / 次，实际尺寸以返回为准。"
-    : "1K 标准 · ¥0.10 / 次";
+    ? "实际尺寸以返回为准。"
+    : "1k 标准，实际尺寸以返回为准。";
   updateBudgetUI();
 }
 modelInput.addEventListener("change", updateModelHint);
+secondModelInput.addEventListener("change", updateBudgetUI);
+imageCountInput.addEventListener("change", () => {
+  const two = imageCountInput.value === "2";
+  secondModelField.hidden = !two;
+  secondModelInput.disabled = !two;
+  document.querySelector("#modelLabel").textContent = two ? "第 1 张模型" : "生图模型";
+  updateBudgetUI();
+});
 updateModelHint();
 
 const productInput = document.querySelector("#productImage");
@@ -205,8 +215,31 @@ function restoreButton() {
 }
 
 function showResult(result) {
+  const images = result.images || [result];
+  document.querySelector(".preview-head h2").textContent = `已生成 ${images.length} 张`;
+  batchResults.replaceChildren();
+  batchResults.hidden = result.requestedCount !== 2;
+  resultFrame.hidden = result.requestedCount === 2;
+  if (result.requestedCount === 2) {
+    downloadLink.hidden = true;
+    previewButton.hidden = true;
+    resultMeta.hidden = true;
+    for (const item of images) {
+      const card = document.createElement("figure"); card.className = "batch-result-card";
+      const preview = document.createElement("button"); preview.type = "button"; preview.className = "batch-result-preview"; preview.setAttribute("aria-label", `查看第 ${item.index} 张大图`);
+      const image = document.createElement("img"); image.alt = `第 ${item.index} 张生成图`; image.src = item.image; preview.append(image);
+      preview.onclick = () => { modalImage.src = item.image; imageModal.hidden = false; document.body.classList.add("modal-open"); };
+      const meta = document.createElement("figcaption"); meta.className = "result-meta"; meta.textContent = `第 ${item.index} 张 · ${item.modelLabel}`;
+      image.onload = () => { meta.textContent = `第 ${item.index} 张 · ${item.modelLabel} · ${image.naturalWidth} × ${image.naturalHeight} px`; };
+      const download = document.createElement("a"); download.className = "download-link"; download.href = item.downloadUrl; download.download = `kv-${item.index}.png`; download.textContent = `下载第 ${item.index} 张`;
+      card.append(preview, meta, download); batchResults.append(card);
+    }
+    const failed = (result.errors || []).map(item => `第 ${item.index} 张：${normalizeErrorMessage(item.error)}`).join("；");
+    setMessage(failed ? `已生成 ${images.length}/2 张。${failed}` : "2 张 KV 生成完成。", failed ? "error" : "success");
+    return;
+  }
   resultFrame?.classList.add("has-result");
-  const label = result.modelLabel || (result.model === "gpt-image-2.5" ? "image2.5 2k" : "image1 1K");
+  const label = result.modelLabel || (result.model === "gpt-image-2.5" ? "image2.5 2k" : "image2 1k");
   resultMeta.hidden = false;
   resultMeta.textContent = label;
   resultImage.onload = () => {
@@ -410,13 +443,19 @@ productInput.addEventListener("change", () => previewFile(productInput, productP
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (currentBudget && currentBudget.remainingFen < currentPrice()) {
+  if (currentBudget && !currentBudget.unlimited && currentBudget.remainingFen < currentPrice()) {
     updateBudgetUI();
     setMessage("今日剩余额度不足以生成当前模型，请更换模型或明天再试。", "error");
     return;
   }
   updatePrompt();
   resultFrame?.classList.remove("has-result");
+  resultFrame.hidden = false;
+  batchResults.hidden = true;
+  previewButton.hidden = true;
+  downloadLink.hidden = true;
+  resultMeta.hidden = true;
+  emptyState.style.display = "";
 
   const productFile = productInput.files?.[0];
 
@@ -433,6 +472,8 @@ form.addEventListener("submit", async (event) => {
       apiKey: data.get("apiKey"),
       apiBaseUrl: data.get("apiBaseUrl"),
       model: data.get("model"),
+      imageCount: Number(data.get("imageCount")),
+      models: selectedModels(),
       removeRobot: data.get("removeRobot") === "on",
       quality: data.get("quality"),
       outputFormat: data.get("outputFormat"),

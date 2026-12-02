@@ -1,5 +1,13 @@
 /* Form scale follows the existing GTM Figma input tool: 12px labels,
    13px values, regular supporting text, and 12px control corners. */
+[hidden] { display: none !important; }
+.batch-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.batch-result-card { min-width: 0; margin: 0; padding: 12px; border: 1px solid #e3e6eb; border-radius: 12px; }
+.batch-result-preview { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.batch-result-preview img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.batch-result-card .result-meta { margin: 10px 0; }
+.batch-result-card .download-link { display: inline-block; font-size: 12px; }
+@media (max-width: 600px) { .batch-results { grid-template-columns: minmax(0, 1fr); } }
 :root {
   --form-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", system-ui, sans-serif;
   --form-ink: #111112;

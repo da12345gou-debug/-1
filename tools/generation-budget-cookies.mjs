@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 
 const prefix = 'gtm_budget_';
-const costs = new Set([10, 20, 30, 60]);
+const costs = new Set([10, 20, 30, 40, 60]);
 const signature = (user, date, id, cost, secret) => crypto.createHmac('sha256', secret)
   .update(`${user}\n${date}\n${id}\n${cost}`).digest('base64url');
 

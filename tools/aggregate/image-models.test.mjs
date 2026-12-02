@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readdir, unlink, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { imageModels, resolveImageRequest } from './image-models.mjs';
+import { imageModels, resolveImageRequest, resolveGenerationModels } from './image-models.mjs';
 import { buildPrompt } from './prompts.mjs';
 
 const env = {
@@ -23,12 +23,16 @@ test('each model uses its own credentials and ratio sizes; stale client size can
     }
   }
   assert.equal(resolveImageRequest({}, env).model, 'gpt-image-2-1K');
+  assert.equal(resolveImageRequest({}, env).modelLabel, 'image2 1k');
   const renamed = resolveImageRequest({ model: 'gpt-image-2.5', layout: 'portrait', aspectRatio: '3:4' }, env);
   assert.equal(renamed.modelLabel, 'image2.5 2k');
   assert.equal(renamed.model, 'gpt-image-2.5');
   assert.equal(renamed.size, '3072x4096');
 });
 test('missing 2.5 key cannot fall back to legacy; invalid model and ratio are rejected', () => {
+  assert.deepEqual(resolveGenerationModels({ imageCount: 2, models: ['gpt-image-2-1K', 'gpt-image-2.5'] }), ['gpt-image-2-1K', 'gpt-image-2.5']);
+  assert.throws(() => resolveGenerationModels({ imageCount: 3 }), /1 张或 2 张/);
+  assert.throws(() => resolveGenerationModels({ imageCount: 2, models: ['gpt-image-2-1K'] }), /请选择/);
   assert.throws(() => resolveImageRequest({ model: 'gpt-image-2.5' }, { OPENAI_API_KEY: 'legacy-only' }), /密钥尚未配置/);
   assert.throws(() => resolveImageRequest({ model: 'unknown' }, env), /请选择/);
   assert.throws(() => resolveImageRequest({ model: '__proto__' }, env), /请选择/);
@@ -118,6 +122,25 @@ test('generation sends only selected references for either model and layout', as
       assert.equal(result.modelLabel, imageModels[model].label);
       assert.equal(result.requestedSize, form.get('size'));
     }
+    const batchCalls = [];
+    globalThis.fetch = async (url, options) => { batchCalls.push(options.body); return new Response(JSON.stringify({ data: [{ b64_json: png }] }), { status: 200 }); };
+    const batch = { imageCount: 2, models: ['gpt-image-2-1K', 'gpt-image-2.5'], layout: 'portrait', aspectRatio: '3:4', removeRobot: true, fields: { mainTitle: '', subTitle: '', floatingElement: '' } };
+    const complete = await runGenerate(batch);
+    assert.equal(complete.images.length, 2);
+    assert.equal(complete.requestedCount, 2);
+    assert.notEqual(complete.images[0].downloadUrl, complete.images[1].downloadUrl);
+    assert.deepEqual(batchCalls.map(form => form.get('model')), batch.models);
+    assert.equal(batchCalls[0].get('prompt'), batchCalls[1].get('prompt'));
+    assert.deepEqual(batchCalls.map(form => form.get('n')), ['1', '1']);
+    let partialCalls = 0;
+    globalThis.fetch = async (url, options) => {
+      partialCalls++;
+      return options.body.get('model') === 'gpt-image-2.5' ? new Response(JSON.stringify({ error: { message: 'test provider failure' } }), { status: 400 }) : new Response(JSON.stringify({ data: [{ b64_json: png }] }), { status: 200 });
+    };
+    const partial = await runGenerate(batch);
+    assert.equal(partial.images.length, 1);
+    assert.equal(partial.errors[0].index, 2);
+    assert.equal(partialCalls, 2);
     let failedCalls = 0;
     globalThis.fetch = async () => { failedCalls++; return new Response(JSON.stringify({ error: { message: 'unsupported 4K size' } }), { status: 400 }); };
     await assert.rejects(runGenerate({ model: 'gpt-image-2.5', fields: {} }), /unsupported 4K size/);

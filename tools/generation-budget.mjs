@@ -63,7 +63,7 @@ export class GenerationBudget {
       const key = this.userKey(userId), date = this.date();
       const added = [];
       for (const receipt of receipts) {
-        if (receipt.date !== date || !/^[\w-]{12}$/.test(receipt.id) || ![10, 20, 30, 60].includes(receipt.costFen)) continue;
+        if (receipt.date !== date || !/^[\w-]{12}$/.test(receipt.id) || ![10, 20, 30, 40, 60].includes(receipt.costFen)) continue;
         const day = this.data.days[date] ||= {};
         const requests = day[key] ||= {};
         if (!Object.hasOwn(requests, receipt.id)) {
@@ -79,12 +79,15 @@ export class GenerationBudget {
     });
   }
   reserve(userId, model, count = 1) {
+    if (!Number.isSafeInteger(count) || count < 1 || count > 2) return Promise.reject(new Error('生成张数无效'));
+    return this.reserveModels(userId, Array(count).fill(model));
+  }
+  reserveModels(userId, models, { unlimited = false } = {}) {
     return this.locked(async () => {
-      if (!Object.hasOwn(MODEL_PRICE_FEN, model)) return { ok: false, status: 400, error: '所选模型尚未配置生成费用。' };
-      if (!Number.isSafeInteger(count) || count < 1 || count > 2) throw new Error('生成张数无效');
-      const key = this.userKey(userId), date = this.date(), costFen = MODEL_PRICE_FEN[model] * count;
+      if (!Array.isArray(models) || models.length < 1 || models.length > 2 || models.some(model => !Object.hasOwn(MODEL_PRICE_FEN, model))) return { ok: false, status: 400, error: '所选模型尚未配置生成费用。' };
+      const key = this.userKey(userId), date = this.date(), costFen = models.reduce((sum, model) => sum + MODEL_PRICE_FEN[model], 0);
       const before = this.snapshot(key, date);
-      if (before.remainingFen < costFen) return { ok: false, status: 429, code: 'DAILY_BUDGET_EXCEEDED',
+      if (!unlimited && before.remainingFen < costFen) return { ok: false, status: 429, code: 'DAILY_BUDGET_EXCEEDED',
         error: `今日剩余额度 ${money(before.remainingFen)}，本次需 ${money(costFen)}。每日限额 ${money(DAILY_LIMIT_FEN)}。`, budget: before };
       const id = crypto.randomBytes(9).toString('base64url');
       const day = this.data.days[date] ||= {};
