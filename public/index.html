@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GTM运营工作台1.0版本</title>
+    <title>GTM运营工作台1.1版本</title>
     <link rel="stylesheet" href="/styles.css?v=20260707-enterprise-neutral" />
   </head>
   <body>
     <main class="login-view" id="loginView" aria-label="访问验证">
       <form class="login-card" id="unlockForm" method="post" action="/unlock">
         <p class="eyebrow">GTM Workspace</p>
-        <h1>GTM运营工作台1.0版本</h1>
+        <h1>GTM运营工作台1.1版本</h1>
         <p>产品KV生成、落地页延展、产品替换、demo生成</p>
         <label>
           <span>访问密码</span>
@@ -25,7 +25,7 @@
       <aside class="sidebar" aria-label="工具导航">
         <section class="brand">
           <p class="eyebrow">GTM Workspace</p>
-          <h1>GTM运营工作台1.0版本</h1>
+          <h1>GTM运营工作台1.1版本</h1>
           <p>解决简单需求，包括产品聚合活动专题，无产品的落地页和demo生成。不适用于店铺首页和其他特殊运营活动。GTM全渠道一键延展工具每人每日最多使用一次，管理员不受限制。</p>
         </section>
 
@@ -38,14 +38,15 @@
             <span>DEMO一键生成</span>
             <small>你可以用它替换产品和融合参考图</small>
           </button>
-          <button class="tool-card tool-card-testing" type="button" data-tool="landing">
+          <button class="tool-card is-unavailable" type="button" data-tool="landing" disabled aria-disabled="true" title="暂不可用">
             <span>落地页延展</span>
             <small>拖入KV和原型图就可以生成落地页</small>
-            <i class="test-badge" aria-label="测试中">测试中</i>
+            <i class="test-badge" aria-label="暂不可用">暂不可用</i>
           </button>
-          <button class="tool-card" type="button" data-tool="extend">
-            <span>GTM全渠道一键延展工具</span>
+          <button class="tool-card is-unavailable" type="button" data-tool="extend" disabled aria-disabled="true" title="暂不可用">
+            <span style="padding-right: 56px;">GTM全渠道一键延展工具</span>
             <small>天猫、京东、小度商城、私域 及自定义尺寸</small>
+            <i class="test-badge" aria-label="暂不可用">暂不可用</i>
           </button>
           <button class="tool-card is-unavailable" type="button" data-tool="extend-multi" disabled aria-disabled="true" title="暂不可用">
             <span style="padding-right: 56px;">GTM全渠道一键延展工具</span>
@@ -55,6 +56,11 @@
           <button class="tool-card is-unavailable" type="button" data-tool="extend-background" disabled aria-disabled="true" title="暂不可用">
             <span style="padding-right: 56px;">GTM全渠道一键延展工具(仅底图)</span>
             <small>仅延展底图，支持预设及自定义尺寸</small>
+            <i class="test-badge" aria-label="暂不可用">暂不可用</i>
+          </button>
+          <button class="tool-card is-unavailable" type="button" data-tool="jd-screen" disabled aria-disabled="true" title="暂不可用">
+            <span>京东大屏一键延展 0.2版</span>
+            <small>Figma原生适配 · 含会议室尺寸</small>
             <i class="test-badge" aria-label="暂不可用">暂不可用</i>
           </button>
         </nav>
@@ -68,6 +74,7 @@
             <h2 id="activeTitle">产品海报一键生成</h2>
             <p id="activeDesc">生成横版或者竖版的聚合KV。</p>
           </div>
+          <a class="admin-images-link" href="/admin/images" target="_blank" rel="noreferrer">今日生图</a>
         </header>
 
         <div class="frame-shell">

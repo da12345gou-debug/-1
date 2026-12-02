@@ -1,5 +1,4 @@
 const form = document.querySelector("#posterForm");
-const promptPreview = document.querySelector("#promptPreview");
 const message = document.querySelector("#message");
 const resultImage = document.querySelector("#resultImage");
 const emptyState = document.querySelector("#emptyState");
@@ -9,6 +8,44 @@ const imageModal = document.querySelector("#imageModal");
 const modalImage = document.querySelector("#modalImage");
 const modalClose = document.querySelector("#modalClose");
 const buttonText = document.querySelector("#buttonText");
+const modelInput = document.querySelector("#imageModel");
+const modelHint = document.querySelector("#modelHint");
+const resultMeta = document.querySelector("#resultMeta");
+const requestCost = document.querySelector("#requestCost");
+const budgetStatus = document.querySelector("#budgetStatus");
+let currentBudget = null;
+const defaultPrices = { "gpt-image-2-1K": 10, "gpt-image-2.5": 30 };
+const formatMoney = fen => `¥${(fen / 100).toFixed(2)}`;
+function currentPrice() {
+  return (currentBudget?.prices || defaultPrices)[modelInput.value];
+}
+function updateBudgetUI() {
+  const cost = currentPrice();
+  requestCost.textContent = `本次 ${formatMoney(cost)}`;
+  if (currentBudget) budgetStatus.textContent = `今日剩余 ${formatMoney(currentBudget.remainingFen)} / ${formatMoney(currentBudget.dailyLimitFen)}`;
+  if (form.dataset.generating === "true") return;
+  const insufficient = currentBudget && currentBudget.remainingFen < cost;
+  form.querySelector(".actions .primary-button").disabled = Boolean(insufficient);
+  buttonText.textContent = insufficient ? "额度不足" : "生成 KV";
+}
+async function refreshBudget() {
+  try {
+    const response = await fetch("/api/budget");
+    if (!response.ok) throw new Error("额度暂不可用");
+    currentBudget = await response.json();
+    updateBudgetUI();
+  } catch {
+    budgetStatus.textContent = "每日限额 ¥5.00 · 暂未读取剩余额度";
+  }
+}
+function updateModelHint() {
+  modelHint.textContent = modelInput.value === "gpt-image-2.5"
+    ? "请求 4K 高清 · ¥0.30 / 次，实际尺寸以返回为准。"
+    : "1K 标准 · ¥0.10 / 次";
+  updateBudgetUI();
+}
+modelInput.addEventListener("change", updateModelHint);
+updateModelHint();
 
 const productInput = document.querySelector("#productImage");
 const productPreview = document.querySelector("#productPreview");
@@ -18,15 +55,6 @@ const aspectRatioInput = document.querySelector("#aspectRatio");
 const lockScreen = document.querySelector("#lockScreen");
 const unlockForm = document.querySelector("#unlockForm");
 const unlockMessage = document.querySelector("#unlockMessage");
-
-const ratioSizes = {
-  "2:3": "1024x1536",
-  "3:4": "1024x1365",
-  "4:5": "1024x1280",
-  "1:1": "1024x1024",
-  "16:9": "1536x864",
-  "1:2": "1536x768"
-};
 
 const ratioPreviews = {
   portrait: {
@@ -100,40 +128,8 @@ function getFields() {
   };
 }
 
-function buildPortraitPrompt(fields) {
-  return `一张极具视觉冲击力的3D商业广告海报，比例3:4，大师级的3d渲染，材质清晰明确，整体光线柔和明亮，具有C4D和Blender渲染的顶级质感，色彩高饱和度，活泼、科技、年轻化，8k分辨率，极致细节。产品和标题突出：产品组合位于画面中心偏下，标题位于画面正中偏上。环境简洁，环境完全不抢，突出主体。产品是画面当之无愧的中心和焦点。整体冷暖和谐。画面采用「${fields.mainTone || ""}」作为主色调背景。请根据「${fields.environmentScene || ""}」自动联想并扩写合适的环境氛围，让画面情绪自然、具体、有季节感。
-
-构图上：
-产品组合位于画面中心偏下，圆润阶梯展台错落排布。请先严格识别上传产品六面图中的独立产品数量，并只呈现相同数量的产品：如果参考图中只有 1 个产品，海报中只能出现 1 个产品主体，禁止额外添加音箱、摄像头、屏幕、闹钟或任何其他智能家居产品；如果参考图中有多个产品，才可以完整呈现对应数量的多个产品。请严格参考上传的产品六面图：保持产品造型、大小比例和数量逻辑，调整产品透视和环境光，使其自然融入新场景。该参考图用于控制产品之间的比例；如果有多个产品，会在白底图上放置多个。最高的产品位于中央，其他产品在两侧，产品之间互不遮挡，上下前后高低错落，像电商商品陈列一样精致合理。除了墨镜产品之外，其他产品都要落地。所有产品外观严格参考产品六面图，不要凭空生成参考图之外的新产品。
-
-标题位于画面正中偏上。主标题文字为「${fields.mainTitle || ""}」，几个大字，字体为「手写」风格，艺术字设计。副标题文字为「${fields.subTitle || ""}」，位于主标题下方，带有简约飘带或托底结构，与主标题组合和谐。标题颜色为「${fields.titleColor || ""}」，文字颜色需要简洁突出、清晰可读，如果背景深色则使用浅色标题，如果背景浅色则使用深色标题。
-
-环境为简约的「${fields.environmentScene || ""}」，细节精致但完全不抢主体，背景为简单渐变色，保证标题突出。整体青春活泼。空中漂浮着粉色的简约小「${fields.floatingElement || ""}」，颜色和谐，体现空间感和镜头感，有一定视觉冲击力。
-
-画面中加入一个小度机器人吉祥物，严格参考内置机器人参考图。保持机器人角色完全不变，不要改造它的身体比例、脸部屏幕、眼睛形态、材质和轮廓；注意它无手、无脚、无腿，没有手指，呈现悬浮状态。该角色可以身着符合环境特色的轻量服饰，但服饰不能改变机器人本体结构，整体生动俏皮，不要抢占产品主体。`;
-}
-
-function buildLandscapePrompt(fields) {
-  return `一张极具视觉冲击力的3D商业广告横版 KV，比例${fields.aspectRatio || "1:2"}，宽幅横向构图，大师级的3d渲染，材质清晰明确，整体光线柔和明亮，具有C4D和Blender渲染的顶级质感，色彩高饱和度，活泼、科技、年轻化，8k分辨率，极致细节。整体冷暖和谐。画面采用「${fields.mainTone || ""}」作为主色调背景。请根据「${fields.environmentScene || ""}」自动联想并扩写合适的环境氛围，让画面情绪自然、具体、有季节感。
-
-横版构图必须清晰分区：标题文字位于画面左侧，占据左侧视觉区域；产品组合位于画面右侧偏中下，是横版画面的商业主体。白色小度机器人位于产品堆品台右侧，白色机器角色的完整高度必须小于或等于整张画面高度的三分之一。
-
-产品组合位于画面右侧偏中下，圆润阶梯展台错落排布。请先严格识别上传产品白底图中的独立产品数量，并只呈现相同数量的产品：如果参考图中只有 1 个产品，海报中只能出现 1 个产品主体，禁止额外添加音箱、摄像头、屏幕、闹钟或任何其他智能家居产品；如果参考图中有多个产品，才可以完整呈现对应数量的多个产品。请严格参考上传的产品白底图：保持产品造型、大小比例和数量逻辑，调整产品透视和环境光，使其自然融入新场景。该参考图用于控制产品之间的比例；如果有多个产品，会在白底图上放置多个。产品之间互不遮挡，上下前后高低错落，像电商商品陈列一样精致合理。除了墨镜产品之外，其他产品都要落地。所有产品外观严格参考产品白底图，不要凭空生成参考图之外的新产品。
-
-标题位于画面左侧。主标题文字为「${fields.mainTitle || ""}」，几个大字，字体为「手写」风格，艺术字设计，左侧大标题要醒目、清晰、留有呼吸感。副标题文字为「${fields.subTitle || ""}」，位于主标题下方，带有简约飘带或托底结构，与主标题组合和谐。标题颜色为「${fields.titleColor || ""}」，文字颜色需要简洁突出、清晰可读，如果背景深色则使用浅色标题，如果背景浅色则使用深色标题。干净粗壮紧凑的手写字效果，笔触边缘清爽，不产生脏污笔刷、灰色雾边或背景残影，文字没有任何投影在背景上。标题背后必须保持干净通透，不允许灰色阴影、脏污笔刷、杂乱飞溅、噪点纹理或多余托底；标题不许有任何形式的阴影或投影投在背景上，仅靠标题颜色与背景形成区分。
-
-环境为简约的「${fields.environmentScene || ""}」，细节精致但完全不抢主体，背景为简单渐变色，保证标题突出。整体青春活泼。空中漂浮着粉色的简约小「${fields.floatingElement || ""}」，颜色和谐，体现空间感和镜头感，有一定视觉冲击力。
-
-画面中加入一个小度机器人吉祥物，严格参考内置机器人参考图。机器人位于产品堆品台右侧，完整高度不得大于画面高度的三分之一。保持机器人角色完全不变，不要改造它的身体比例、脸部屏幕、眼睛形态、材质和轮廓；注意它无手、无脚、无腿，没有手指，呈现悬浮状态。该角色可以身着符合环境特色的轻量服饰，但服饰不能改变机器人本体结构，整体生动俏皮，不要抢占产品主体。底部离开展台一点点，呈现轻微悬浮，底部有淡淡蓝色尾焰。`;
-}
-
-function buildPrompt(fields) {
-  return fields.layout === "landscape" ? buildLandscapePrompt(fields) : buildPortraitPrompt(fields);
-}
-
 function updatePrompt() {
   const fields = getFields();
-  promptPreview.value = buildPrompt(fields);
   resultFrame?.classList.toggle("is-landscape", fields.layout === "landscape");
   resultFrame?.style.setProperty("--preview-ratio", ratioPreviews[fields.layout]?.[fields.aspectRatio] || "3 / 4");
 }
@@ -144,10 +140,6 @@ function syncRatioOptions(layout) {
   const nextValue = options.includes(current) ? current : defaultRatios[layout];
   aspectRatioInput.innerHTML = options.map((ratio) => `<option value="${ratio}">${ratio}</option>`).join("");
   aspectRatioInput.value = nextValue;
-}
-
-function sizeForRatio(ratio) {
-  return ratioSizes[ratio] || ratioSizes[defaultRatios.portrait];
 }
 
 function setMessage(text, type = "") {
@@ -208,17 +200,27 @@ function restoreButton() {
   const button = form.querySelector(".primary-button");
   button.disabled = false;
   buttonText.textContent = "生成 KV";
+  delete form.dataset.generating;
+  updateBudgetUI();
 }
 
 function showResult(result) {
   resultFrame?.classList.add("has-result");
+  const label = result.modelLabel || (result.model === "gpt-image-2.5" ? "image2.5 4k" : "image1 1K");
+  resultMeta.hidden = false;
+  resultMeta.textContent = label;
+  resultImage.onload = () => {
+    resultMeta.textContent = `${label} · 实际返回 ${resultImage.naturalWidth} × ${resultImage.naturalHeight} px`;
+    const below4K = result.model === "gpt-image-2.5" && Math.max(resultImage.naturalWidth, resultImage.naturalHeight) < 3840;
+    resultMeta.dataset.warning = String(below4K);
+    if (below4K) resultMeta.textContent += "（接口未返回 4K）";
+  };
   resultImage.src = result.image;
   modalImage.src = result.image;
   previewButton.hidden = false;
   emptyState.style.display = "none";
   downloadLink.href = result.downloadUrl;
   downloadLink.hidden = false;
-  promptPreview.value = result.prompt;
   setMessage("KV 生成完成。", "success");
 }
 
@@ -265,6 +267,7 @@ async function checkJobStatus(jobId) {
     clearCountdown();
     showResult(result.result);
     restoreButton();
+    await refreshBudget();
     return true;
   }
   if (result.status === "error") {
@@ -272,6 +275,7 @@ async function checkJobStatus(jobId) {
     clearCountdown();
     setMessage(normalizeErrorMessage(result.error), "error");
     restoreButton();
+    await refreshBudget();
     return true;
   }
   return false;
@@ -295,6 +299,7 @@ function startStatusPolling(jobId) {
 function resumeActiveJob() {
   const jobId = localStorage.getItem(activeJobKey);
   if (!jobId) return;
+  form.dataset.generating = "true";
   const button = form.querySelector(".primary-button");
   button.disabled = true;
   buttonText.textContent = "生成中...";
@@ -322,7 +327,10 @@ async function checkAuth() {
   const response = await fetch("/api/auth-status");
   const result = await response.json();
   if (result.locked && !result.authorized) showLock();
-  else hideLock();
+  else {
+    hideLock();
+    await refreshBudget();
+  }
 }
 
 function readFileAsDataUrl(file) {
@@ -374,6 +382,7 @@ unlockForm.addEventListener("submit", async (event) => {
   unlockMessage.className = "message success";
   unlockMessage.textContent = "已解锁。";
   hideLock();
+  await refreshBudget();
 });
 
 const presetButtons = Array.from(document.querySelectorAll("[data-preset]"));
@@ -401,6 +410,11 @@ productInput.addEventListener("change", () => previewFile(productInput, productP
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (currentBudget && currentBudget.remainingFen < currentPrice()) {
+    updateBudgetUI();
+    setMessage("今日剩余额度不足以生成当前模型，请更换模型或明天再试。", "error");
+    return;
+  }
   updatePrompt();
   resultFrame?.classList.remove("has-result");
 
@@ -408,6 +422,7 @@ form.addEventListener("submit", async (event) => {
 
   const data = new FormData(form);
   const button = form.querySelector(".primary-button");
+  form.dataset.generating = "true";
   button.disabled = true;
   buttonText.textContent = "生成中...";
   startCountdown();
@@ -418,7 +433,7 @@ form.addEventListener("submit", async (event) => {
       apiKey: data.get("apiKey"),
       apiBaseUrl: data.get("apiBaseUrl"),
       model: data.get("model"),
-      size: sizeForRatio(data.get("aspectRatio")),
+      removeRobot: data.get("removeRobot") === "on",
       quality: data.get("quality"),
       outputFormat: data.get("outputFormat"),
       layout: data.get("layout"),
@@ -433,6 +448,10 @@ form.addEventListener("submit", async (event) => {
       body: JSON.stringify(payload)
     });
     const result = await response.json();
+    if (result.budget) {
+      currentBudget = result.budget;
+      updateBudgetUI();
+    }
     if (!response.ok) throw new Error(result.error || "生成失败。");
 
     if (!result.jobId) throw new Error("生成任务创建失败，请稍后重试。");
@@ -445,10 +464,12 @@ form.addEventListener("submit", async (event) => {
     showQuotaLimitAlert(errorText);
     setMessage(errorText, "error");
     restoreButton();
+    await refreshBudget();
   }
 });
 
 document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshBudget();
   if (!document.hidden && activeJobId) {
     checkJobStatus(activeJobId).catch((error) => {
       stopStatusPolling();

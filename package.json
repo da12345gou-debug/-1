@@ -1,10 +1,11 @@
 ﻿{
   "name": "gtm-workbench-combined",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test scripts/extension-branches.test.mjs tools/admin-images.test.mjs tools/generation-budget.test.mjs tools/generation-budget-proxy.test.mjs tools/generation-budget-cookies.test.mjs tools/aggregate/image-models.test.mjs"
   },
   "engines": {
     "node": ">=20"

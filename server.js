@@ -8,6 +8,8 @@ import crypto from "node:crypto";
 import dns from "node:dns";
 
 import { independentExtensionTools, proxyIndependentExtension } from "./tools/extension-branches.mjs";
+import { GenerationBudget } from "./tools/generation-budget.mjs";
+import { readBudgetReceipts, budgetReceiptCookie } from "./tools/generation-budget-cookies.mjs";
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -15,10 +17,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "public");
 const logsDir = path.join(__dirname, "logs");
 const generatedOutputRoot = path.resolve(process.env.GENERATED_OUTPUT_ROOT || path.join(__dirname, "generated-images"));
+const generationBudget = new GenerationBudget(path.join(generatedOutputRoot, "_usage", "daily-budget.json"));
 const port = Number(process.env.PORT || 10000);
-const host = "0.0.0.0";
-const accessPassword = String(process.env.WORKBENCH_ACCESS_PASSWORD || "DUUE2026").trim();
-const ownerAccessPassword = String(process.env.WORKBENCH_OWNER_PASSWORD || "DUUE2026_OWNER").trim();
+const host = process.env.HOST || "0.0.0.0";
+const accessPassword = String(process.env.WORKBENCH_ACCESS_PASSWORD || process.env.ACCESS_PASSWORD || "").trim();
+const ownerAccessPassword = String(process.env.WORKBENCH_OWNER_PASSWORD || "").trim();
+if (!accessPassword) throw new Error("请通过部署环境配置 WORKBENCH_ACCESS_PASSWORD。");
+const budgetSecret = String(process.env.WORKBENCH_BUDGET_SECRET || ownerAccessPassword || accessPassword);
 const sharedDailyLimit = Number(process.env.SHARED_DAILY_LIMIT || 20);
 const sharedAggregateDailyLimit = Number(process.env.SHARED_AGGREGATE_DAILY_LIMIT || 5);
 const temporaryAggregateLimitDate = "2026-08-07";
@@ -35,6 +40,7 @@ if (!existsSync(generatedOutputRoot)) mkdirSync(generatedOutputRoot, { recursive
 const tools = [
   {
     id: "landing",
+    disabled: true,
     name: "落地页一键延展",
     sourceUrl: "http://127.0.0.1:4174/",
     port: Number(process.env.LANDING_COPY_PORT || 5174),
@@ -62,6 +68,7 @@ const tools = [
   },
   {
     id: "extend",
+    disabled: true,
     name: "GTM全渠道一键延展工具",
     sourceUrl: "http://127.0.0.1:5198/",
     port: Number(process.env.EXTEND_COPY_PORT || 5198),
@@ -149,9 +156,11 @@ async function collectImagesFromDir(rootPath, sinceMs, tool, seen) {
   return images;
 }
 
-async function listGeneratedImages(days = 5) {
+async function listGeneratedImages(days = 5, selectedDate = "") {
   const lookbackDays = clampInteger(days, 1, 30, 5);
-  const sinceMs = Date.now() - lookbackDays * 24 * 60 * 60 * 1000;
+  if (selectedDate && !/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) throw new Error("日期格式无效");
+  const sinceMs = selectedDate ? Date.parse(`${selectedDate}T00:00:00+08:00`) : Date.now() - lookbackDays * 24 * 60 * 60 * 1000;
+  if (!Number.isFinite(sinceMs)) throw new Error("日期格式无效");
   const seen = new Set();
   const images = [];
   for (const tool of tools) {
@@ -159,10 +168,14 @@ async function listGeneratedImages(days = 5) {
     images.push(...await collectImagesFromDir(legacyToolOutputDir(tool), sinceMs, tool, seen));
   }
   images.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const filtered = selectedDate ? images.filter(image => Date.parse(image.createdAt) < sinceMs + 86400000) : images;
   return {
     days: lookbackDays,
+    date: selectedDate || null,
+    timezone: "Asia/Shanghai",
+    total: filtered.length,
     generatedOutputRoot,
-    images: images.slice(0, 1000)
+    images: selectedDate ? filtered : filtered.slice(0, 1000)
   };
 }
 
@@ -206,6 +219,7 @@ async function isToolListening(tool) {
 }
 
 async function startTool(tool) {
+  if (tool.disabled) return;
   if (!existsSync(path.join(tool.cwd, "server.js"))) return;
   const existing = children.get(tool.id);
   if (existing && !existing.killed) return;
@@ -480,7 +494,7 @@ async function serveIndex(req, res) {
 }
 
 async function checkTool(tool) {
-  if (tool.independentExtension && tool.disabled) return { ok: false, status: 503, disabled: true };
+  if (tool.disabled) return { ok: false, status: 503, disabled: true };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1200);
   try {
@@ -541,7 +555,7 @@ function isBlockedToolPath(upstreamPath) {
   const name = path.basename(pathname).toLowerCase();
   if (!name) return false;
   if (name.startsWith(".")) return true;
-  if (name === "server.js" || name === "package.json" || name.endsWith(".md") || name.endsWith(".map")) return true;
+  if (name === "server.js" || name === "package.json" || name.endsWith(".md") || name.endsWith(".map") || name.endsWith(".mjs")) return true;
   return false;
 }
 
@@ -569,6 +583,18 @@ function readRequestBuffer(req) {
 async function proxyMountedTool(req, res, tool, pathname) {
   let upstreamPath = pathname.slice(tool.mountPath.length) || "/";
   if (upstreamPath === "/" && tool.path !== "/") upstreamPath = tool.path;
+  let budgetUser = null;
+  if (["aggregate", "copy"].includes(tool.id) &&
+      ((req.method === "GET" && upstreamPath === "/api/budget") ||
+       (req.method === "POST" && upstreamPath === "/api/generate"))) {
+    budgetUser = workbenchUserId(req);
+    const receipts = readBudgetReceipts(req.headers.cookie, budgetUser, budgetSecret, generationBudget.date());
+    await generationBudget.restoreReceipts(budgetUser, receipts);
+  }
+  if (req.method === "GET" && upstreamPath === "/api/budget") {
+    sendJson(res, 200, await generationBudget.status(budgetUser || workbenchUserId(req)));
+    return;
+  }
   if ((req.method === "GET" || req.method === "HEAD") && isBlockedToolPath(upstreamPath)) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
     res.end(req.method === "HEAD" ? "" : "Not found");
@@ -610,9 +636,17 @@ async function proxyMountedTool(req, res, tool, pathname) {
       body = Buffer.from(JSON.stringify(parsedBody), "utf8");
     }
   } else if (req.method === "POST" && upstreamPath === "/api/generate") {
-    quota = reserveSharedQuota(req, tool, parsedBody);
+    if (["aggregate", "copy"].includes(tool.id)) {
+      const model = tool.id === "aggregate"
+        ? parsedBody?.model || "gpt-image-2-1K"
+        : process.env.OPENAI_IMAGE_MODEL || "gpt-image-2-1K";
+      const count = tool.id === "copy" && parsedBody?.mode === "v2" ? 2 : 1;
+      quota = await generationBudget.reserve(budgetUser, model, count);
+    } else {
+      quota = reserveSharedQuota(req, tool, parsedBody);
+    }
     if (!quota.ok) {
-      sendJson(res, quota.status, { error: quota.error });
+      sendJson(res, quota.status, { error: quota.error, code: quota.code, budget: quota.budget });
       return;
     }
   }
@@ -629,6 +663,7 @@ async function proxyMountedTool(req, res, tool, pathname) {
     clearTimeout(timer);
   }
   if (quota.type === "shared" && quota.reserved && !upstream.ok) releaseSharedQuota(req, tool, quota.count);
+  if (quota.type === "money" && quota.reserved && !upstream.ok) quota.budget = await generationBudget.release(quota);
   const contentType = upstream.headers.get("content-type") || "";
 
   if (
@@ -637,8 +672,15 @@ async function proxyMountedTool(req, res, tool, pathname) {
     contentType.includes("text/css") ||
     contentType.includes("application/json")
   ) {
-    const text = rewriteToolText(await upstream.text(), tool, upstreamPath);
+    let text = rewriteToolText(await upstream.text(), tool, upstreamPath);
+    if (quota.budget && contentType.includes("application/json")) {
+      try { text = JSON.stringify({ ...JSON.parse(text), budget: quota.budget }); } catch {}
+    }
     const responseHeaders = copyProxyHeaders(upstream.headers, contentType);
+    if (quota.type === "money" && quota.reserved && upstream.ok) {
+      const secure = req.headers["x-forwarded-proto"] === "https";
+      responseHeaders["set-cookie"] = [...upstream.headers.getSetCookie(), budgetReceiptCookie(quota, budgetUser, budgetSecret, Date.now(), secure)];
+    }
     if (quota.setCookie) responseHeaders["set-cookie"] = quota.setCookie;
     res.writeHead(upstream.status, responseHeaders);
     res.end(text);
@@ -746,7 +788,7 @@ async function handleAdminGeneratedImage(req, res, url) {
     sendJson(res, 403, { error: "需要管理员密码查看公网生成图片。" });
     return;
   }
-  sendJson(res, 200, await listGeneratedImages(url.searchParams.get("days")));
+  sendJson(res, 200, await listGeneratedImages(url.searchParams.get("days"), url.searchParams.get("date") || ""));
 }
 
 async function handleAdminGeneratedImageFile(req, res, url) {
@@ -777,10 +819,26 @@ async function handleAdminGeneratedImageFile(req, res, url) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
+    if (["GET", "HEAD"].includes(req.method) && url.pathname === "/admin/images") {
+      const html = await readFile(path.join(publicDir, "admin-images.html"), "utf8");
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(req.method === "HEAD" ? "" : html);
+      return;
+    }
+    const requestPath = decodeURIComponent(url.pathname);
+    if (requestPath === "/tools/jd-screen" || requestPath.startsWith("/tools/jd-screen/")) {
+      if (!isAuthorized(req)) return sendLocked(req, res);
+      sendJson(res, 503, { error: "该工具暂不可用，请稍后再试。" }, req.method);
+      return;
+    }
     const mountedTool = getMountedTool(decodeURIComponent(url.pathname));
     if (mountedTool) {
       if (!isAuthorized(req)) {
         sendLocked(req, res);
+        return;
+      }
+      if (mountedTool.disabled) {
+        sendJson(res, 503, { error: "该工具暂不可用，请稍后再试。" }, req.method);
         return;
       }
       if (mountedTool.independentExtension) {
@@ -850,6 +908,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(port, host, () => {
-  process.stdout?.write(`GTM combined workbench running on ${host}:${port}\n`);
-});
+export { server };
+if (process.env.NODE_ENV !== "test") {
+  server.listen(port, host, () => {
+    process.stdout?.write(`GTM combined workbench running on ${host}:${port}\n`);
+  });
+}

@@ -1,13 +1,14 @@
-# GTM运营工作台1.0版本
+# GTM运营工作台1.1版本
 
-公网部署版包含四个独立工具：
+生图费用：默认 image1 1K 每次 ¥0.10，image2.5 4k 每次 ¥0.30；每位用户每天限额 ¥5.00。产品海报与 DEMO 入口共享该用户额度，按北京时间换日，重启后保留记录。详细规则见 `PRICING_AND_LIMITS.md`。
+
+当前可用的生图工具：
 
 - 产品海报一键生成
 - DEMO一键生成
-- 落地页延展
-- GTM全渠道一键延展工具
+落地页、全渠道延展及京东大屏入口暂不可用。
 
-第四个工具通过 `GPT-image-2` 图片编辑 API 生成天猫、京东、小度商城、私域及自定义尺寸物料。普通用户每天最多发起一次完整延展任务；同一任务中的中间图和多个尺寸不重复计数。使用管理员密码登录不受该限制。
+管理员从工作台顶部「今日生图」或 `/admin/images` 进入图库，可按北京时间日期查看全部用户当前留存的图片，预览并下载。普通用户无权读取图库数据。图片保存在 `GENERATED_OUTPUT_ROOT`；Render 免费实例的临时磁盘无法保证跨重启或部署保留图片，图库不会恢复已丢失的文件。
 
 运行：
 
@@ -22,5 +23,7 @@ npm start
 - `OPENAI_API_KEY`
 - `OPENAI_BASE_URL`
 - `OPENAI_IMAGE_MODEL`
+- `CHATSHARE_IMAGE_25_API_KEY`
+- `WORKBENCH_BUDGET_SECRET`，部署时保持稳定，用于签名额度凭据
 - `EXTEND_DAILY_LIMIT`，默认 `1`
 - `GENERATED_OUTPUT_ROOT`

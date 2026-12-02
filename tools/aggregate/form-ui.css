@@ -1,0 +1,409 @@
+/* Form scale follows the existing GTM Figma input tool: 12px labels,
+   13px values, regular supporting text, and 12px control corners. */
+:root {
+  --form-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", system-ui, sans-serif;
+  --form-ink: #111112;
+  --form-muted: #69717f;
+  --form-gap: 16px;
+  --form-pad: 24px;
+}
+
+body {
+  font-family: var(--form-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  background: #ffffff !important;
+}
+
+.app-shell {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 16px;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr);
+  align-items: start;
+  gap: 20px;
+  margin: 0;
+}
+
+.form-panel,
+.preview-panel {
+  min-width: 0;
+  padding: var(--form-pad);
+  border-radius: 20px;
+}
+
+.form-panel {
+  overflow: hidden;
+}
+
+.form-panel .hero-layout-control {
+  width: calc(100% + 48px);
+  margin: -24px -24px 24px;
+  padding: 12px 24px;
+  gap: 4px;
+  border-radius: 0;
+  background: #ffffff;
+}
+
+.form-panel .layout-option {
+  min-height: 36px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.setup-grid,
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px 16px;
+}
+
+.setup-grid {
+  margin-bottom: 24px;
+}
+
+.field,
+.model-field {
+  display: grid;
+  grid-template-rows: none;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+}
+
+.field .field-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 20px;
+  color: var(--form-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.field input,
+.field select,
+.select-control select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: var(--form-ink);
+  font-family: var(--form-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 22px;
+}
+
+.select-control select {
+  padding-right: 40px;
+}
+
+.select-control::after {
+  right: 16px;
+}
+
+.field small {
+  margin: 0;
+  color: var(--form-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 17px;
+}
+
+.field input::placeholder {
+  color: #9098a2;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.section-head {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  margin: 0 0 12px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 18px !important;
+  font-weight: 500;
+  line-height: 26px;
+  letter-spacing: 0;
+}
+
+.section-head .section-label {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 17px;
+}
+
+.step-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+
+.primary-button,
+.secondary-button,
+.download-link {
+  min-height: 36px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.preset-actions .secondary-button {
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.upload-head {
+  margin-top: 28px;
+  margin-bottom: 16px;
+}
+
+.drop-zone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 16px;
+  min-height: 128px;
+  padding: 16px;
+  border-radius: 12px;
+}
+
+.upload-copy {
+  gap: 6px;
+  padding: 0;
+}
+
+.drop-zone .upload-copy strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.upload-copy > span,
+.example-preview {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 17px;
+}
+
+.example-preview {
+  gap: 6px;
+}
+
+.example-preview img {
+  width: 96px;
+  height: 64px;
+  border-radius: 8px;
+}
+
+.actions {
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.field-label .optional-mark {
+  color: #89919c;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.optional-note {
+  margin: 10px 0 0;
+  color: var(--form-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.usage-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.usage-copy > span {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.usage-copy > small {
+  color: var(--form-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 17px;
+}
+
+.robot-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0 0;
+  cursor: pointer;
+}
+
+.robot-option input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  border-radius: 4px;
+  accent-color: #111112;
+  cursor: pointer;
+}
+
+.robot-option > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.robot-option strong {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.robot-option small {
+  color: var(--form-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 17px;
+}
+
+.actions .primary-button {
+  min-width: 140px;
+  min-height: 40px;
+}
+
+.message {
+  margin: 8px 0 0;
+  min-height: 0;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.message:empty {
+  display: none;
+}
+
+.preview-panel {
+  position: sticky;
+  top: 0;
+}
+
+.preview-panel .result-frame {
+  border-radius: 12px;
+}
+
+.preview-head {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.empty-state strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.empty-state span,
+.result-meta {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+button:focus-visible,
+a:focus-visible,
+.drop-zone:focus-within {
+  outline: 2px solid #0064d4;
+  outline-offset: 3px;
+}
+
+.field input:focus-visible,
+.field select:focus-visible {
+  border-color: #0064d4 !important;
+  outline: 2px solid #0064d414;
+  outline-offset: 0;
+}
+
+@media (max-width: 900px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .preview-panel {
+    position: static;
+  }
+}
+
+@media (max-width: 520px) {
+  :root { --form-pad: 20px; }
+  .form-panel .hero-layout-control {
+    width: calc(100% + 40px);
+    margin: -20px -20px 20px;
+    padding: 12px 20px;
+  }
+  .setup-grid,
+  .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .drop-zone {
+    grid-template-columns: minmax(0, 1fr) 80px;
+    gap: 12px;
+  }
+  .example-preview img {
+    width: 80px;
+    height: 56px;
+  }
+}

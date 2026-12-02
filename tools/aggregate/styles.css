@@ -272,6 +272,26 @@ h2 {
   line-height: 1.55;
 }
 
+.model-field {
+  max-width: 420px;
+  margin: 18px 0 26px;
+}
+
+.model-field select {
+  width: 100%;
+}
+
+.result-meta {
+  margin: 14px 0 0;
+  color: #5f6875;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.result-meta[data-warning="true"] {
+  color: #92400e;
+}
+
 .orientation-field {
   gap: 8px;
 }
@@ -1860,4 +1880,38 @@ button.primary:hover {
 .section-label,
 .eyebrow {
   color: #5f6875 !important;
+}
+
+/* Reserve a consistent inset for dropdown arrows instead of the native edge alignment. */
+.select-control {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.select-control select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 44px;
+  padding: 0 44px 0 14px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.select-control::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 2px);
+  right: 18px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid #4b5563;
+  border-bottom: 1.5px solid #4b5563;
+  transform: translateY(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.select-control select:focus-visible {
+  outline: 2px solid #6b7280;
+  outline-offset: 2px;
 }

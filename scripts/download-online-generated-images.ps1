@@ -1,11 +1,12 @@
 param(
   [string]$BaseUrl = "https://landing-page-extension-tool.onrender.com",
-  [string]$AdminPassword = "DUUE2026_OWNER",
+  [string]$AdminPassword = $env:WORKBENCH_OWNER_PASSWORD,
   [int]$Days = 5,
   [string]$OutputDir = ""
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $AdminPassword) { throw "请通过私有环境变量 WORKBENCH_OWNER_PASSWORD 配置管理员密码。" }
 
 $base = $BaseUrl.TrimEnd("/")
 if (-not $OutputDir) {

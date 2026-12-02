@@ -697,3 +697,26 @@ body::before {
   border-color: #e5e7eb !important;
   box-shadow: none !important;
 }
+
+/* The poster branch already draws its own two cards. */
+.workspace:has(#toolFrame[src^="/tools/aggregate/"]) .frame-shell {
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+}
+
+.admin-images-link {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 8px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  color: #374151;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  text-decoration: none;
+}
+
+.admin-images-link:hover { background: #f9fafb; }

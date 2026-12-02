@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { mkdtemp, unlink, rmdir } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { GenerationBudget } from './generation-budget.mjs';
+import { readBudgetReceipts, budgetReceiptCookie } from './generation-budget-cookies.mjs';
+
+const secret = 'test-only-budget-signing-secret';
+const now = new Date('2026-12-02T15:59:50Z');
+const date = '2026-12-02';
+const cookiePair = receipt => budgetReceiptCookie(receipt, 'user-a', secret, now.getTime()).split(';')[0];
+test('signed receipts bind user, cost and date, expire at local midnight and reject tampering', () => {
+  const receipt = { id: crypto.randomBytes(9).toString('base64url'), date, costFen: 30 };
+  const pair = cookiePair(receipt);
+  assert.deepEqual(readBudgetReceipts(pair, 'user-a', secret, date), [receipt]);
+  assert.deepEqual(readBudgetReceipts(pair, 'user-b', secret, date), []);
+  assert.deepEqual(readBudgetReceipts(pair, 'user-a', secret, '2026-12-03'), []);
+  assert.deepEqual(readBudgetReceipts(pair.replace('.30.', '.10.'), 'user-a', secret, date), []);
+  assert.equal(readBudgetReceipts(`${pair}; ${pair}`, 'user-a', secret, date).length, 1);
+  const secure = budgetReceiptCookie(receipt, 'user-a', secret, now.getTime(), true);
+  assert.match(secure, /HttpOnly/);
+  assert.match(secure, /Max-Age=10/);
+  assert.match(secure, /; Secure$/);
+  const header = Array.from({ length: 50 }, () => cookiePair({ ...receipt, id: crypto.randomBytes(9).toString('base64url') })).join('; ');
+  assert.ok(Buffer.byteLength(header) < 6000);
+});
+test('a cold free instance restores the union of independent receipts without double counting', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gtm-budget-receipts-'));
+  const file = path.join(dir, 'ledger.json');
+  t.after(async () => { try { await unlink(file); } catch (error) { if (error.code !== 'ENOENT') throw error; } await rmdir(dir); });
+  const first = new GenerationBudget(file, () => now);
+  const one = await first.reserve('user-a', 'gpt-image-2.5');
+  const two = await first.reserve('user-a', 'gpt-image-2-1K');
+  const receipts = readBudgetReceipts([cookiePair(one), cookiePair(two)].join('; '), 'user-a', secret, date);
+  await unlink(file);
+  const cold = new GenerationBudget(file, () => now);
+  assert.equal((await cold.restoreReceipts('user-a', receipts)).spentFen, 40);
+  assert.equal((await cold.restoreReceipts('user-a', receipts)).spentFen, 40);
+  await cold.reserve('user-a', 'gpt-image-2-1K');
+  assert.equal((await cold.restoreReceipts('user-a', [receipts[0]])).spentFen, 50);
+  assert.equal((await cold.status('user-b')).spentFen, 0);
+});

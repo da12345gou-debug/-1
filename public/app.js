@@ -1,5 +1,6 @@
 const tools = {
   landing: {
+    disabled: true,
     title: "落地页延展",
     kind: "Landing Copy",
     desc: "拖入KV和原型图就可以生成落地页。",
@@ -18,6 +19,7 @@ const tools = {
     copiedUrl: "/tools/copy/"
   },
   extend: {
+    disabled: true,
     title: "GTM全渠道一键延展工具",
     kind: "Channel Extension",
     desc: "天猫、京东、小度商城、私域 及自定义尺寸",
@@ -26,6 +28,7 @@ const tools = {
 };
 
 Object.assign(tools, {
+  "jd-screen": { title:"京东大屏一键延展 0.2版", disabled: true, kind:"JD Screen · 0.2 · 暂不可用", desc:"优先复用Figma源稿，等比适配；生图API暂未接入。", copiedUrl:"/tools/jd-screen/index.html" },
   "extend-multi": {
     title: "GTM全渠道一键延展工具",
     kind: "Channel Extension · New",

@@ -21,7 +21,8 @@ const skipAuth = process.env.COMBINED_WORKBENCH === "1";
 await loadDotEnv(path.join(__dirname, ".env"));
 await loadSiblingEnvWithKey();
 
-const accessPassword = String(process.env.ACCESS_PASSWORD || "DUUE2026").trim();
+const accessPassword = String(process.env.WORKBENCH_ACCESS_PASSWORD || process.env.ACCESS_PASSWORD || "").trim();
+if (!skipAuth && !accessPassword) throw new Error("请通过部署环境配置 ACCESS_PASSWORD。");
 const dailyLimit = Number(process.env.DAILY_LIMIT || 20);
 if (!existsSync(outputDir)) mkdirSync(outputDir, { recursive: true });
 
@@ -407,7 +408,7 @@ async function callImageEdit({ prompt, images, size, outputFormat = "png" }) {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
     body: form
-  });
+  }, 1);
   const result = await upstream.json();
   if (!upstream.ok) {
     const error = new Error(friendlyUpstreamError(result?.error?.message));
@@ -434,7 +435,7 @@ async function callImageGenerate({ prompt, size, outputFormat = "png" }) {
       output_format: outputFormat,
       response_format: "b64_json"
     })
-  });
+  }, 1);
   const result = await upstream.json();
   if (!upstream.ok) {
     const error = new Error(friendlyUpstreamError(result?.error?.message));
@@ -510,7 +511,7 @@ async function saveGeneratedImage(imageResult, outputFormat = "png") {
 }
 
 async function callWithBusyRetry(job, label, action) {
-  const maxAttempts = 6;
+  const maxAttempts = 1;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     job.attempt = attempt;
     job.message = attempt > 1 ? `${label}响应较慢，正在第 ${attempt} 次自动重试` : label;

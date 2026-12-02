@@ -15,7 +15,7 @@ const listen = async (server) => {
   return server.address().port;
 };
 
-test("disabled new branches reject direct access and generation while legacy extension remains usable", { timeout: 30000 }, async (t) => {
+test("all five unavailable branches reject direct access and generation", { timeout: 30000 }, async (t) => {
   const received = [];
   const upstreams = [];
   const ports = {};
@@ -86,29 +86,18 @@ test("disabled new branches reject direct access and generation while legacy ext
   for (const id of ["aggregate", "copy", "landing", "extend", "extend-multi", "extend-background"]) {
     assert(index.includes(`data-tool="${id}"`));
   }
-  for (const id of ["extend-multi", "extend-background"]) {
+  for (const id of ["landing", "extend", "extend-multi", "extend-background", "jd-screen"]) {
     assert.match(index, new RegExp(`data-tool="${id}" disabled`));
     assert.equal((await request(`/tools/${id}/`)).status, 503);
     assert.equal((await request(`/tools/${id}/api/extend-image`, { runId: `${id}-first` })).status, 503);
   }
   const statuses = (await (await request("/api/tools")).json()).tools;
-  for (const id of ["extend-multi", "extend-background"]) {
+  for (const id of ["landing", "extend", "extend-multi", "extend-background"]) {
     assert.equal(statuses.find((tool) => tool.id === id).status.disabled, true);
   }
-  for (const id of ["extend"]) {
-    assert.equal((await request(`/tools/${id}/server.js`)).status, 404);
-    const response = await request(`/tools/${id}/api/extend-image`, { runId: `${id}-first`, width: 750, height: 410 });
-    assert.equal(response.status, 200, `${id} should have its own quota`);
-    assert.equal((await response.json()).imageUrl, `/tools/${id}/outputs/result.png`);
-  }
-  for (const id of ["extend"]) {
-    const repeat = await request(`/tools/${id}/api/extend-image`, { runId: `${id}-first`, sourceUrl: `/tools/${id}/outputs/result.png` });
-    assert.equal(repeat.status, 200);
-    assert.equal(received.at(-1).body.sourceUrl, "/outputs/result.png");
-    assert.equal((await request(`/tools/${id}/api/extend-image`, { runId: `${id}-second` })).status, 429);
-  }
+  assert.equal((await request('/tools/extend/server.js')).status, 503);
   assert.equal((await request("/tools/extend-background/api/extend-image", null)).status, 503);
-  assert(received.every((request) => request.id === "extend"));
+  assert.equal(received.length, 0);
   const originalClient = await readFile(path.join(root, "tools/extend-multi/app.js"), "utf8");
   const backgroundClient = await readFile(path.join(root, "tools/extend-background/app.js"), "utf8");
   assert.match(originalClient, /主标题文字修改为/);

@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>产品海报一键生成</title>
-    <link rel="stylesheet" href="styles.css?v=20260707-aggregate-preset-active" />
+    <link rel="stylesheet" href="styles.css?v=20261202-model-switch" />
+    <link rel="stylesheet" href="form-ui.css?v=20261202-input-ui-2" />
   </head>
   <body>
     <section id="lockScreen" class="lock-screen" hidden>
@@ -36,8 +37,27 @@
         <form id="posterForm" class="panel form-panel">
           <div class="hero-layout-control" aria-label="画面方向">
             <input id="layoutMode" type="hidden" name="layout" value="portrait" form="posterForm" />
-            <button class="layout-option is-active" type="button" data-layout-option="portrait">竖版<span class="option-note">（效果更好）</span></button>
+            <button class="layout-option is-active" type="button" data-layout-option="portrait">竖版</button>
             <button class="layout-option" type="button" data-layout-option="landscape">横版</button>
+          </div>
+
+          <div class="setup-grid">
+            <label class="field model-field" for="imageModel">
+              <span id="modelLabel" class="field-label">生图模型</span>
+              <span class="select-control">
+                <select id="imageModel" name="model" aria-labelledby="modelLabel" aria-describedby="modelHint">
+                  <option value="gpt-image-2-1K" selected>image1 1K</option>
+                  <option value="gpt-image-2.5">image2.5 4k</option>
+                </select>
+              </span>
+              <small id="modelHint">1K 标准 · ¥0.10 / 次</small>
+            </label>
+            <div class="field ratio-field">
+              <span id="ratioLabel" class="field-label">画面比例</span>
+              <span class="select-control">
+                <select id="aspectRatio" name="aspectRatio" aria-labelledby="ratioLabel"></select>
+              </span>
+            </div>
           </div>
 
           <div class="section-head">
@@ -46,19 +66,14 @@
               <p class="section-label">填写运营变量</p>
               <h2>先把画面方向说清楚</h2>
             </div>
-            <div class="preset-actions" aria-label="示例预设">
-              <button class="secondary-button" type="button" data-preset="spring">填入春日示例</button>
-              <button class="secondary-button" type="button" data-preset="summer">填入夏日示例</button>
-              <button class="secondary-button" type="button" data-preset="christmas">填入圣诞示例</button>
-            </div>
+          </div>
+          <div class="preset-actions" aria-label="示例预设">
+            <button class="secondary-button" type="button" data-preset="spring">填入春日示例</button>
+            <button class="secondary-button" type="button" data-preset="summer">填入夏日示例</button>
+            <button class="secondary-button" type="button" data-preset="christmas">填入圣诞示例</button>
           </div>
 
           <div class="field-grid">
-            <div class="field field-wide ratio-field">
-              <span class="field-label">画面比例</span>
-              <select id="aspectRatio" name="aspectRatio"></select>
-            </div>
-
             <label class="field">
               <span class="field-label">主色调</span>
               <input name="mainTone" required value="嫩绿色" />
@@ -75,27 +90,36 @@
             </label>
 
             <label class="field">
-              <span class="field-label">悬浮元素（金币，红包，花瓣）</span>
-              <input name="floatingElement" required value="花瓣" />
+              <span class="field-label">悬浮元素（金币，红包，花瓣）<small class="optional-mark">可选</small></span>
+              <input name="floatingElement" value="花瓣" placeholder="可选，留空则不生成悬浮元素" />
             </label>
 
             <label class="field">
-              <span class="field-label">主标题</span>
-              <input name="mainTitle" required value="春夏换新季" />
+              <span class="field-label">主标题<small class="optional-mark">可选</small></span>
+              <input name="mainTitle" value="春夏换新季" placeholder="可选，留空则不生成主标题" />
             </label>
 
             <label class="field">
-              <span class="field-label">副标题</span>
-              <input name="subTitle" required value="小度家用智能好物分享" />
+              <span class="field-label">副标题<small class="optional-mark">可选</small></span>
+              <input name="subTitle" value="小度家用智能好物分享" placeholder="可选，留空则不生成副标题" />
             </label>
 
           </div>
 
+          <p class="optional-note">主标题、副标题及悬浮元素留空时，不生成对应内容。</p>
+
           <input type="hidden" name="apiKey" value="" />
           <input type="hidden" name="apiBaseUrl" value="" />
-          <input type="hidden" name="model" value="gpt-image-2-1K" />
           <input type="hidden" name="quality" value="medium" />
           <input type="hidden" name="outputFormat" value="png" />
+
+          <label class="robot-option" for="removeRobot">
+            <input id="removeRobot" name="removeRobot" type="checkbox" aria-labelledby="removeRobotLabel" aria-describedby="removeRobotHint" />
+            <span>
+              <strong id="removeRobotLabel">去除小度机器人</strong>
+              <small id="removeRobotHint">同时移除机器人参考图与描述</small>
+            </span>
+          </label>
 
           <div class="section-head upload-head">
             <div class="step-badge">2</div>
@@ -124,6 +148,10 @@
             <button class="primary-button" type="submit">
               <span id="buttonText">生成 KV</span>
             </button>
+            <div class="usage-copy" aria-live="polite">
+              <span id="requestCost">本次 ¥0.10</span>
+              <small id="budgetStatus">每日限额 ¥5.00 · 正在读取剩余额度</small>
+            </div>
           </div>
           <p id="message" class="message"></p>
         </form>
@@ -145,7 +173,7 @@
               <img id="resultImage" alt="生成的运营聚合 KV" />
             </button>
           </div>
-          <textarea id="promptPreview" readonly hidden></textarea>
+          <p id="resultMeta" class="result-meta" role="status" hidden></p>
         </aside>
       </section>
     </main>
@@ -153,7 +181,6 @@
       <button id="modalClose" class="modal-close" type="button" aria-label="关闭大图">×</button>
       <img id="modalImage" alt="生成的运营聚合 KV 大图" />
     </div>
-    <script src="fit-frame.js?v=20260707-biz-quiet-ui"></script>
-    <script src="app.js?v=20260707-aggregate-preset-active"></script>
+    <script src="app.js?v=20261202-budget-ui"></script>
   </body>
 </html>
