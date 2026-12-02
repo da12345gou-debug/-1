@@ -15,6 +15,8 @@ const imageCountInput = document.querySelector("#imageCount");
 const secondModelInput = document.querySelector("#secondImageModel");
 const secondModelField = document.querySelector("#secondModelField");
 const batchResults = document.querySelector("#batchResults");
+imageCountInput.value = "1";
+modelInput.value = "gpt-image-2-1K";
 let currentBudget = null;
 const defaultPrices = { "gpt-image-2-1K": 10, "gpt-image-2.5": 30 };
 const formatMoney = fen => `¥${(fen / 100).toFixed(2)}`;
@@ -55,6 +57,7 @@ imageCountInput.addEventListener("change", () => {
   document.querySelector("#modelLabel").textContent = two ? "第 1 张模型" : "生图模型";
   updateBudgetUI();
 });
+imageCountInput.disabled = false;
 updateModelHint();
 
 const productInput = document.querySelector("#productImage");
