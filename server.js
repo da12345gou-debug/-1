@@ -99,12 +99,6 @@ function legacyToolOutputDir(tool) {
   return path.join(tool.cwd, "outputs");
 }
 
-function isAdminRequest(req) {
-  if (isOwner(req)) return true;
-  const headerPassword = String(req.headers["x-admin-password"] || "").trim();
-  return Boolean(ownerAccessPassword && headerPassword === ownerAccessPassword);
-}
-
 function clampInteger(value, min, max, fallback) {
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
@@ -150,7 +144,7 @@ async function collectImagesFromDir(rootPath, sinceMs, tool, seen) {
       path: relativePath,
       createdAt: fileStat.mtime.toISOString(),
       size: fileStat.size,
-      downloadUrl: `/api/admin/generated-images/file?tool=${encodeURIComponent(tool.id)}&path=${encodeURIComponent(relativePath)}`
+      downloadUrl: `/api/generated-images/file?tool=${encodeURIComponent(tool.id)}&path=${encodeURIComponent(relativePath)}`
     });
   }
   return images;
@@ -174,7 +168,6 @@ async function listGeneratedImages(days = 5, selectedDate = "") {
     date: selectedDate || null,
     timezone: "Asia/Shanghai",
     total: filtered.length,
-    generatedOutputRoot,
     images: selectedDate ? filtered : filtered.slice(0, 1000)
   };
 }
@@ -783,19 +776,11 @@ async function serveStatic(req, res) {
   }
 }
 
-async function handleAdminGeneratedImage(req, res, url) {
-  if (!isAdminRequest(req)) {
-    sendJson(res, 403, { error: "需要管理员密码查看公网生成图片。" });
-    return;
-  }
+async function handleGeneratedImage(req, res, url) {
   sendJson(res, 200, await listGeneratedImages(url.searchParams.get("days"), url.searchParams.get("date") || ""));
 }
 
-async function handleAdminGeneratedImageFile(req, res, url) {
-  if (!isAdminRequest(req)) {
-    sendJson(res, 403, { error: "需要管理员密码下载公网生成图片。" }, req.method);
-    return;
-  }
+async function handleGeneratedImageFile(req, res, url) {
   const found = await findGeneratedImage(url.searchParams.get("tool"), url.searchParams.get("path"));
   if (!found) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
@@ -819,7 +804,7 @@ async function handleAdminGeneratedImageFile(req, res, url) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
-    if (["GET", "HEAD"].includes(req.method) && url.pathname === "/admin/images") {
+    if (["GET", "HEAD"].includes(req.method) && ["/images", "/admin/images"].includes(url.pathname)) {
       const html = await readFile(path.join(publicDir, "admin-images.html"), "utf8");
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
       res.end(req.method === "HEAD" ? "" : html);
@@ -860,12 +845,12 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, { ok: true }, req.method);
       return;
     }
-    if (req.method === "GET" && url.pathname === "/api/admin/generated-images") {
-      await handleAdminGeneratedImage(req, res, url);
+    if (req.method === "GET" && ["/api/generated-images", "/api/admin/generated-images"].includes(url.pathname)) {
+      await handleGeneratedImage(req, res, url);
       return;
     }
-    if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/api/admin/generated-images/file") {
-      await handleAdminGeneratedImageFile(req, res, url);
+    if ((req.method === "GET" || req.method === "HEAD") && ["/api/generated-images/file", "/api/admin/generated-images/file"].includes(url.pathname)) {
+      await handleGeneratedImageFile(req, res, url);
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/unlock") {

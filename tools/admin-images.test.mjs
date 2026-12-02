@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, utimes, unlink, rmdir } from 'node:fs/promis
 import path from 'node:path';
 import os from 'node:os';
 
-test('administrator gallery lists all tools by Shanghai calendar day and protects image downloads', async t => {
+test('public gallery lists all tools by Shanghai calendar day and permits anonymous image downloads', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'gtm-gallery-test-'));
   const env = { ...process.env };
   Object.assign(process.env, { NODE_ENV: 'test', GENERATED_OUTPUT_ROOT: root,
@@ -36,20 +36,25 @@ test('administrator gallery lists all tools by Shanghai calendar day and protect
     const response = await fetch(`${base}/api/unlock`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
     return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   };
-  assert.equal((await fetch(`${base}/api/admin/generated-images?date=2030-01-02`)).status, 403);
+  assert.equal((await fetch(`${base}/api/admin/generated-images?date=2030-01-02`)).status, 200);
   const ordinary = await login('gallery-test-user');
-  assert.equal((await fetch(`${base}/api/admin/generated-images?date=2030-01-02`, { headers: { cookie: ordinary } })).status, 403);
-  const owner = await login('gallery-test-owner');
-  const response = await fetch(`${base}/api/admin/generated-images?date=2030-01-02`, { headers: { cookie: owner } });
+  assert.equal((await fetch(`${base}/api/generated-images?date=2030-01-02`, { headers: { cookie: ordinary } })).status, 200);
+  const response = await fetch(`${base}/api/generated-images?date=2030-01-02`);
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.timezone, 'Asia/Shanghai');
   assert.equal(data.total, 2);
   assert.deepEqual(data.images.map(x => x.filename).sort(), ['today-a.png', 'today-b.png']);
+  assert.equal(data.generatedOutputRoot, undefined);
   const image = data.images[0].downloadUrl;
-  assert.equal((await fetch(base + image, { headers: { cookie: ordinary } })).status, 403);
-  assert.equal((await fetch(base + image, { headers: { cookie: owner } })).status, 200);
-  const html = await (await fetch(`${base}/admin/images`)).text();
-  assert.match(html, /管理员查看/);
+  assert.equal((await fetch(base + image)).status, 200);
+  assert.equal((await fetch(base + image, { method: 'HEAD' })).status, 200);
+  assert.equal((await fetch(base + image.replace('/api/generated-images/','/api/admin/generated-images/'))).status, 200);
+  assert.equal((await fetch(`${base}/api/generated-images/file?tool=aggregate&path=..%2Fserver.js`)).status, 404);
+  assert.equal((await fetch(`${base}/tools/aggregate/`)).status, 401);
+  const html = await (await fetch(`${base}/images`)).text();
+  assert.match(html, /今日生图查询/);
+  assert.doesNotMatch(html, /type="password"|api\/unlock|管理员密码/);
+  assert.equal((await fetch(`${base}/admin/images`)).status, 200);
   assert.doesNotMatch(html, /today-a\.png|today-b\.png/);
 });
