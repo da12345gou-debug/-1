@@ -80,6 +80,10 @@ body {
   margin-bottom: 24px;
 }
 
+.field-grid.no-titles > .field:first-child {
+  grid-column: 1 / -1;
+}
+
 .field,
 .model-field {
   display: grid;

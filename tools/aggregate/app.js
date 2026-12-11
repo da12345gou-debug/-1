@@ -1,4 +1,6 @@
 const form = document.querySelector("#posterForm");
+const titleColorField = document.querySelector("#titleColorField");
+const titleColorInput = form.elements.namedItem("titleColor");
 const message = document.querySelector("#message");
 const resultImage = document.querySelector("#resultImage");
 const emptyState = document.querySelector("#emptyState");
@@ -133,7 +135,7 @@ function getFields() {
     layout: data.get("layout") || "portrait",
     aspectRatio: data.get("aspectRatio") || defaultRatios[data.get("layout")] || "3:4",
     mainTone: data.get("mainTone")?.trim(),
-    titleColor: data.get("titleColor")?.trim(),
+    titleColor: data.get("titleColor")?.trim() || "",
     environmentScene: data.get("environmentScene")?.trim(),
     mainTitle: data.get("mainTitle")?.trim(),
     subTitle: data.get("subTitle")?.trim(),
@@ -142,6 +144,10 @@ function getFields() {
 }
 
 function updatePrompt() {
+  const hasTitle = Boolean(form.elements.mainTitle.value.trim() || form.elements.subTitle.value.trim());
+  titleColorField.hidden = !hasTitle;
+  titleColorInput.disabled = !hasTitle;
+  form.querySelector(".field-grid").classList.toggle("no-titles", !hasTitle);
   const fields = getFields();
   resultFrame?.classList.toggle("is-landscape", fields.layout === "landscape");
   resultFrame?.style.setProperty("--preview-ratio", ratioPreviews[fields.layout]?.[fields.aspectRatio] || "3 / 4");

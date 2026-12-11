@@ -60,7 +60,7 @@ ${robotInstructions(fields)}`;
 export function buildPrompt(rawFields = {}) {
   const fields = { ...rawFields };
   fields.removeRobot = fields.removeRobot === true;
-  for (const key of ["mainTitle", "subTitle", "floatingElement"]) fields[key] = String(fields[key] ?? "").trim();
+  for (const key of ["mainTitle", "subTitle", "titleColor", "floatingElement"]) fields[key] = String(fields[key] ?? "").trim();
   return fields.layout === "landscape" ? buildLandscapePrompt(fields) : buildPortraitPrompt(fields);
 }
 
