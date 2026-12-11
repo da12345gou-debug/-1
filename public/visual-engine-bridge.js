@@ -15,7 +15,7 @@
     if (event.origin !== location.origin || event.source !== parent) return;
     if (event.data?.type === "gtm-3d:init" && typeof event.data.requestId === "string") {
       requestId = event.data.requestId;
-      targetLabel = event.data.targetLabel === "DEMO" ? "DEMO" : "产品海报";
+      targetLabel = ["DEMO", "一键换品"].includes(event.data.targetLabel) ? "一键换品" : "产品海报";
       if (note && !busy) note.textContent = `仅传回产品白底图，当前角度和灯光会保留；不带场景背景。`;
     }
     if (event.data?.type === "gtm-3d:error" && event.data.requestId === requestId && note) {

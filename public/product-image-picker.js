@@ -13,7 +13,7 @@
   document.body.append(dialog);
   const frame = dialog.querySelector("iframe");
   let requestId = "", accepting = false, applying3d = false, pendingCreatorMessage = null, importedRevision = 0, manualRevision = 0;
-  const targetLabel = location.pathname.includes("/copy/") ? "DEMO" : "产品海报";
+  const targetLabel = location.pathname.includes("/copy/") ? "一键换品" : "产品海报";
   if (creatorMode) {
     button.hidden = true;
     status.textContent = "正在接收左侧 3D 产品图；也可以自己上传图片。";

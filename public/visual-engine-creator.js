@@ -7,14 +7,14 @@
     if (window.parent === window && location.pathname.match(/visual-engine\/(?:index\.html)?$/)) {
       const note = document.createElement("div");
       note.className = "gtm-library-note";
-      note.innerHTML = '<span>选择产品，调好角度后可在 3D 工作台内生成海报或 DEMO。</span><a href="/" target="_blank" rel="noopener">GTM 运营工作台 ↗</a>';
+      note.innerHTML = '<span>选择产品，调好角度后可在 3D 工作台内生成海报或一键换品。</span><a href="/" target="_blank" rel="noopener">GTM 运营工作台 ↗</a>';
       document.querySelector("main")?.prepend(note);
     }
     return;
   }
   const entry = document.createElement("div");
   entry.id = "gtmCreatorEntry";
-  entry.innerHTML = '<h2>GTM 创作</h2><p>当前产品角度直接带入，使用已有生图服务。</p><div class="gtm-entry-actions"><button type="button" data-create-tool="aggregate">生成海报</button><button type="button" data-create-tool="copy">生成 DEMO</button></div>';
+  entry.innerHTML = '<h2>GTM 创作</h2><p>当前产品角度直接带入，使用已有生图服务。</p><div class="gtm-entry-actions"><button type="button" data-create-tool="aggregate">生成海报</button><button type="button" data-create-tool="copy">一键换品</button></div>';
   document.querySelector("aside")?.prepend(entry);
   const loading = setInterval(() => {
     const available = typeof ready !== "undefined" && ready && !hdrBusy && !exporting;
@@ -25,7 +25,7 @@
   panel.id = "gtmCreatorPanel";
   panel.hidden = true;
   panel.setAttribute("aria-labelledby", "gtmCreatorTitle");
-  panel.innerHTML = '<div class="gtm-creator-head"><div><h2 id="gtmCreatorTitle">GTM 创作</h2><p>左侧调产品，右侧填文案和查看生成结果。</p></div><button id="gtmCreatorClose" type="button">返回 3D 调节</button></div><div class="gtm-creator-toolbar"><div class="gtm-creator-tabs" role="tablist" aria-label="创作工具"><button type="button" role="tab" id="gtmTabAggregate" aria-controls="gtmFrameAggregate" aria-selected="true" tabindex="0" data-creator-tab="aggregate">产品海报</button><button type="button" role="tab" id="gtmTabCopy" aria-controls="gtmFrameCopy" aria-selected="false" tabindex="-1" data-creator-tab="copy">DEMO 生成</button></div><button id="gtmCreatorUpdate" type="button">使用当前角度</button></div><p id="gtmCreatorStatus" role="status">正在准备当前产品图…</p><div class="gtm-creator-frames"></div>';
+  panel.innerHTML = '<div class="gtm-creator-head"><div><h2 id="gtmCreatorTitle">GTM 创作</h2><p>左侧调产品，右侧填文案和查看生成结果。</p></div><button id="gtmCreatorClose" type="button">返回 3D 调节</button></div><div class="gtm-creator-toolbar"><div class="gtm-creator-tabs" role="tablist" aria-label="创作工具"><button type="button" role="tab" id="gtmTabAggregate" aria-controls="gtmFrameAggregate" aria-selected="true" tabindex="0" data-creator-tab="aggregate">产品海报</button><button type="button" role="tab" id="gtmTabCopy" aria-controls="gtmFrameCopy" aria-selected="false" tabindex="-1" data-creator-tab="copy">一键换品</button></div><button id="gtmCreatorUpdate" type="button">使用当前角度</button></div><p id="gtmCreatorStatus" role="status">正在准备当前产品图…</p><div class="gtm-creator-frames"></div>';
   document.body.append(panel);
   const status = panel.querySelector("#gtmCreatorStatus"), updateButton = panel.querySelector("#gtmCreatorUpdate");
   const tabs = [...panel.querySelectorAll("[data-creator-tab]")];
@@ -33,7 +33,7 @@
   let activeTool = "aggregate", snapshot = null, revision = 0, capturing = false, trigger = null;
 
   function initialize(state) {
-    state.frame.contentWindow.postMessage({ type: "gtm-3d:init", requestId: state.requestId, targetLabel: state.tool === "copy" ? "DEMO" : "产品海报" }, location.origin);
+    state.frame.contentWindow.postMessage({ type: "gtm-3d:init", requestId: state.requestId, targetLabel: state.tool === "copy" ? "一键换品" : "产品海报" }, location.origin);
     const image = state.snapshot || snapshot;
     if (image && state.sentRevision !== image.revision) {
       state.snapshot = image;
@@ -45,7 +45,7 @@
     if (frames.has(tool)) return frames.get(tool);
     const frame = document.createElement("iframe");
     frame.id = tool === "aggregate" ? "gtmFrameAggregate" : "gtmFrameCopy";
-    frame.title = tool === "aggregate" ? "3D 产品海报创作" : "3D DEMO 创作";
+    frame.title = tool === "aggregate" ? "3D 产品海报创作" : "3D 一键换品创作";
     frame.setAttribute("role", "tabpanel");
     frame.setAttribute("aria-labelledby", tool === "aggregate" ? "gtmTabAggregate" : "gtmTabCopy");
     const state = { tool, frame, requestId: crypto.randomUUID(), ready: false, sentRevision: 0 };

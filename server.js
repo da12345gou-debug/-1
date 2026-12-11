@@ -62,7 +62,7 @@ const tools = [
   },
   {
     id: "copy",
-    name: "DEMO一键生成",
+    name: "一键换品",
     sourceUrl: "http://127.0.0.1:4188/",
     port: Number(process.env.COPY_COPY_PORT || 5188),
     path: "/",

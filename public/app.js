@@ -12,8 +12,8 @@ const tools = {
     copiedUrl: "/tools/aggregate/"
   },
   copy: {
-    title: "DEMO一键生成",
-    kind: "Demo Copy",
+    title: "一键换品",
+    kind: "Product Replacement",
     desc: "你可以用它替换产品和融合参考图。",
     copiedUrl: "/tools/copy/"
   },

@@ -109,7 +109,8 @@ test('generation sends only selected references for either model and layout', as
       assert.equal(form.get('n'), '1');
       assert.match(form.get('prompt'), /没有主标题，没有副标题/);
       assert.match(form.get('prompt'), /没有额外悬浮装饰元素/);
-      assert.ok(form.get('prompt').endsWith('画面的镜头视角严格按照我给出的产品白底图，画面整体透视以我的白底图和产品为准，画面整体透视一致，不要错；当白底图中多个产品的透视明显不一致时，此条不适用。'));
+      const cameraRule = '图1产品白底图是整张画面唯一的相机视角依据，保持产品在图1中的朝向、俯仰关系，以及顶部、侧面等可见面的比例；场景、展台、接触阴影和机器人均适配产品的现有机位，其他参考图仅提供角色造型，不参与决定相机视角；白底图为俯拍时，整个场景保持相应俯拍，为仰拍时，整个场景保持相应低机位仰拍，不为展示展台顶面而改变机位；仅当图1中多个产品自身的透视明显不一致时，不采用本条机位约束。';
+      assert.ok(form.get('prompt').endsWith(removeRobot ? cameraRule.replace('和机器人', '').replace('，其他参考图仅提供角色造型，不参与决定相机视角', '') : cameraRule));
       assert.equal(form.getAll('image[]').length, removeRobot ? 1 : 2);
       assert.equal(form.getAll('image[]')[0].name, 'product-reference.png');
       if (removeRobot) assert.doesNotMatch(form.get('prompt'), /机器人|吉祥物|白色机器角色|脸部屏幕|蓝色尾焰/);
