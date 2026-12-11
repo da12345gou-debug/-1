@@ -1,5 +1,13 @@
-(() => {
+(async () => {
   "use strict";
+  const load = src => new Promise((resolve, reject) => {
+    const script = document.createElement("script"); script.src = src;
+    script.onload = resolve; script.onerror = () => reject(Error("GTM 创作组件加载失败，请刷新页面重试。"));
+    document.head.append(script);
+  });
+  const style = document.createElement("link"); style.rel = "stylesheet"; style.href = "/visual-engine-creator.css?v=20261211-creator"; document.head.append(style);
+  await load("/visual-product-renderer.js?v=20261211-creator");
+  await load("/visual-engine-creator.js?v=20261211-creator");
   if (parent === window) return;
   const product = document.documentElement.dataset.product;
   let requestId = "", targetLabel = "当前工具", busy = false, button, note;
@@ -40,33 +48,15 @@
     busy = true;
     button.disabled = true;
     button.textContent = "正在生成白底产品图…";
-    exporting = true;
-    cancelAnimationFrame(raf);
     try {
-      const [width, height] = document.getElementById("size").value.split(/\s*[×x]\s*/).map(Number);
-      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || Math.max(width, height) > 4096) throw Error("请选择 4096 像素以内的输出尺寸。");
-      await new Promise(resolve => requestAnimationFrame(resolve));
-      if (Math.max(width, height) > Math.min(g.getParameter(g.MAX_RENDERBUFFER_SIZE), g.getParameter(g.MAX_TEXTURE_SIZE))) throw Error("显卡不支持该尺寸，请降低输出分辨率。");
-      // Reuse the engine's full-resolution, alpha-corrected product rendering.
-      // White is composited here, independently of the workbench background/scene.
-      const rendered = cleanProduct(width, height, true);
-      const output = document.createElement("canvas");
-      output.width = width; output.height = height;
-      const ctx = output.getContext("2d");
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, width, height);
-      ctx.drawImage(rendered, 0, 0);
-      const blob = await new Promise(resolve => output.toBlob(resolve, "image/png"));
-      if (!blob) throw Error("白底图生成失败，请降低输出分辨率后重试。");
+      const {blob, width, height} = await window.gtmRenderProduct();
       parent.postMessage({ type: "gtm-3d:product", requestId, product, width, height, blob }, location.origin);
       note.textContent = "已生成白底图，正在传回…";
     } catch (error) {
       note.textContent = `传图失败：${error.message}`;
       console.error(error);
     } finally {
-      exporting = false;
       busy = false;
-      update();
     }
   });
-})();
+})().catch(error => console.error(error));
