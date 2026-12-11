@@ -22,7 +22,7 @@ const imageModal = document.querySelector("#imageModal");
 const modalImage = document.querySelector("#modalImage");
 const modalClose = document.querySelector("#modalClose");
 
-const modeEstimates = { v1: 180, v2: 360 };
+const modeEstimates = { v1: 180, 'v1.5': 180, v2: 360 };
 const emptyResultMarkup = `
   <div class="empty-state">
     <strong>等待生成</strong>
@@ -145,7 +145,7 @@ function updateQuickFillState() {
 }
 
 function getAdjustments() {
-  const preset = quickFillPrompts[selectedQuickFill] || "";
+  const preset = modeInput.value === "v1.5" ? "" : quickFillPrompts[selectedQuickFill] || "";
   const custom = adjustInput.value.trim();
   return [preset, custom].filter(Boolean).join("\n\n用户补充要求：\n");
 }
@@ -346,6 +346,7 @@ unlockForm.addEventListener("submit", async (event) => {
 quickFillButtons.forEach((button) => {
   button.setAttribute("aria-pressed", "false");
   button.addEventListener("click", () => {
+    if (modeInput.value === "v1.5") return;
     const prompt = quickFillPrompts[button.dataset.fill || ""];
     if (!prompt) return;
     selectedQuickFill = selectedQuickFill === button.dataset.fill ? "" : button.dataset.fill || "";
@@ -353,13 +354,33 @@ quickFillButtons.forEach((button) => {
   });
 });
 
+const adjustmentHelp = document.querySelector(".quick-fill-help");
+const adjustmentHelpDefault = adjustmentHelp.textContent;
+const adjustmentPlaceholderDefault = adjustInput.placeholder;
+let previousRatio = ratioInput.value;
+function syncGenerationMode() {
+  const preserve = modeInput.value === "v1.5";
+  if (preserve && !ratioInput.disabled) previousRatio = ratioInput.value;
+  if (!preserve && ratioInput.disabled) ratioInput.value = previousRatio;
+  if (preserve) ratioInput.value = "original";
+  ratioInput.disabled = preserve;
+  document.querySelector("#modeHint").hidden = !preserve;
+  quickFillButtons.forEach(button => { button.disabled = preserve; });
+  document.querySelector(".quick-fill-row").hidden = preserve;
+  document.querySelector("#adjustLabel").textContent = preserve ? "产品替换要求" : "画面调整要求";
+  adjustmentHelp.textContent = preserve ? "保持参考图比例；仅调整产品替换，不改变背景、氛围或布局。" : adjustmentHelpDefault;
+  adjustInput.placeholder = preserve ? "可不填，例如：新产品对齐原图产品底部" : adjustmentPlaceholderDefault;
+}
+modeInput.addEventListener("change", syncGenerationMode);
+syncGenerationMode();
+
 generateBtn.addEventListener("click", async () => {
   if (!referenceDataUrl || !productDataUrl) {
     setMessage("请先上传参考 KV 图和产品组合图。", "error");
     return;
   }
 
-  const mode = modeInput.value === "v2" ? "v2" : "v1";
+  const mode = Object.hasOwn(modeEstimates, modeInput.value) ? modeInput.value : "v1";
   const estimate = modeEstimates[mode];
   activeDeadline = Date.now() + estimate * 1000;
   generateBtn.disabled = true;

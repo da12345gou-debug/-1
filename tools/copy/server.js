@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import dns from "node:dns";
 import { resolveDemoImageRequest } from "./image-models.mjs";
+import { buildV15Prompt } from "./preserve-original.mjs";
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -536,7 +537,7 @@ async function runGenerateJob(job, body) {
     job.startedAt = Date.now();
 
     const ratio = String(body.ratio || "original").trim();
-    const mode = body.mode === "v2" ? "v2" : "v1";
+    const mode = body.mode === "v2" ? "v2" : body.mode === "v1.5" ? "v1.5" : "v1";
     const outputFormat = "png";
     const request = resolveDemoImageRequest(body);
     const size = request.size;
@@ -582,6 +583,17 @@ async function runGenerateJob(job, body) {
           request,
           outputFormat,
           images: [product, intermediateBlob]
+        })
+      );
+    } else if (mode === "v1.5") {
+      job.estimatedSeconds = 180;
+      imageResult = await callWithBusyRetry(job, "1.5 原图不变版生成中", () =>
+        callImageEdit({
+          prompt: buildV15Prompt({ mainTitle, subTitle, adjustments }),
+          size,
+          request,
+          outputFormat,
+          images: [reference, product]
         })
       );
     } else {
@@ -638,7 +650,7 @@ async function handleGenerate(req, res) {
     resolveDemoImageRequest(body);
     if (!body.referenceImage || !body.productImage) return sendJson(res, 400, { error: "请上传参考 KV 图和产品组合图。" });
 
-    const mode = String(body.mode || "v1") === "v2" ? "v2" : "v1";
+    const mode = body.mode === "v2" ? "v2" : body.mode === "v1.5" ? "v1.5" : "v1";
     if (mode === "v2" && !String(process.env.OPENAI_API_KEY || "").trim()) return sendJson(res, 400, { error: "2.0 融合版的视觉分析服务密钥尚未配置。" });
     const id = crypto.randomUUID();
     const job = {

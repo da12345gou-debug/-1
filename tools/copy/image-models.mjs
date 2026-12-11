@@ -11,7 +11,7 @@ export function resolveDemoImageRequest(body = {}, env = process.env) {
   const is25 = model === 'gpt-image-2.5';
   const apiKey = String(is25 ? env.CHATSHARE_IMAGE_25_API_KEY || '' : env.OPENAI_API_KEY || '').trim();
   if (!apiKey) throw Object.assign(new Error(`${imageModels[model].label} 的服务端密钥尚未配置。`), { status: 400 });
-  const ratio = String(body.ratio || 'original').trim().replace('：', ':');
+  const ratio = String(body.mode === 'v1.5' ? 'original' : body.ratio || 'original').trim().replace('：', ':');
   if (!['original', 'keep-original', ...Object.keys(sizes[model])].includes(ratio)) throw Object.assign(new Error('请选择有效的输出尺寸。'), { status: 400 });
   return { model, modelLabel: imageModels[model].label, is25, apiKey,
     apiBaseUrl: is25 ? 'https://api.chatshare.hk/v1' : String(env.OPENAI_BASE_URL || 'https://api.openai.com/v1').trim().replace(/\/+$/, ''),

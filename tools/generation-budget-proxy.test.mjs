@@ -70,6 +70,9 @@ test('workbench enforces persistent per-user money limits across model changes a
   assert.equal(demo25.body.budget.remainingFen, 430);
   const demo25Fusion = await generate(other, 'gpt-image-2.5', { mode: 'v2' }, 'copy');
   assert.equal(demo25Fusion.body.budget.remainingFen, 370);
+  const preserve = await generate(other, 'gpt-image-2.5', { mode: 'v1.5' }, 'copy');
+  assert.equal(preserve.status, 202);
+  assert.equal(preserve.body.budget.remainingFen, 340);
   assert.equal((await generate(other, 'invalid-demo-model', { mode: 'v1' }, 'copy')).status, 400);
   assert.ok(mixed.receipts.some(cookie => /\.40\./.test(cookie)));
   assert.equal((await generate(other, 'gpt-image-2-1K', { imageCount: 3 })).status, 400);

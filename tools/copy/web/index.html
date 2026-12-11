@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DEMO一键生成</title>
-    <link rel="stylesheet" href="style.css?v=20260708-quick-fill-active" />
+    <link rel="stylesheet" href="style.css?v=20261211-preserve-original" />
   </head>
   <body>
     <div id="lockScreen" class="lock-screen" hidden>
@@ -79,8 +79,10 @@
             <span>生成版本</span>
             <select id="modeInput">
               <option value="v1" selected>1.0 纯替换版</option>
+              <option value="v1.5">1.5 原图不变版</option>
               <option value="v2">2.0 融合版（测试中）</option>
             </select>
+            <small id="modeHint" hidden>直接以参考 KV 为底图，仅替换产品；标题留空保留原文。尽量保留其他区域，AI 编辑仍可能产生局部差异。</small>
           </label>
           <label class="field">
             <span>输出尺寸</span>
@@ -102,7 +104,7 @@
             <input id="subTitleInput" type="text" placeholder="可不填；填写后替换参考图副标题" />
           </label>
           <label class="field quiet-field">
-            <span>画面调整要求</span>
+            <span id="adjustLabel">画面调整要求</span>
             <small class="quick-fill-help">填写默认选项；特殊产品摆放方式不适用默认选项</small>
             <div class="quick-fill-row" aria-label="默认风格">
               <button class="quick-fill-chip" type="button" data-fill="music">音乐氛围</button>
@@ -141,6 +143,6 @@
     </div>
 
     <script src="fit-frame.js?v=20260707-biz-quiet-ui"></script>
-    <script src="app.js?v=20260708-quick-fill-active"></script>
+    <script src="app.js?v=20261211-preserve-original"></script>
   </body>
 </html>
