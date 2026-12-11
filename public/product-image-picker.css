@@ -1,0 +1,23 @@
+.product-source-panel,.product-source-field{min-width:0;border:1px solid #e3e6eb;border-radius:12px;overflow:hidden;background:#fff}
+.product-source-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0;padding:12px 16px;border-bottom:1px solid #e9ecf1;background:#fafbfc}
+.product-source-button{appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:none;gap:6px;min-height:36px;border:1px solid #d4d9e1;border-radius:10px;background:#fff;color:#374151;font:inherit;font-size:12px;font-weight:500;line-height:18px;letter-spacing:0;white-space:nowrap;padding:8px 12px;cursor:pointer;transition:background .15s,border-color .15s}
+.product-source-button svg{flex:none;width:16px;height:16px}
+.product-source-button:hover{background:#f0f3f7;border-color:#9da8b7;color:#111827}
+.product-source-button:active{background:#e9edf3}
+.product-source-button:focus-visible{outline:2px solid #315c99;outline-offset:3px}
+.product-source-hint{min-width:0;font-size:11px;font-weight:400;line-height:18px;color:#69717f;overflow-wrap:anywhere}
+.product-source-hint:empty{display:none}
+.product-source-field{display:flex;flex-direction:column}
+.product-source-field>.drop-card{flex:1}
+.product-source-panel>.drop-zone,.product-source-field .drop-preview{border:0!important;border-radius:0!important;background:#fff!important}
+.product-source-peer>.drop-preview{height:100%}
+#productPreview.drop-preview img{object-fit:contain}
+.product-3d-dialog{width:calc(100vw - 32px);max-width:1600px;height:calc(100dvh - 32px);max-height:none;padding:0;border:1px solid #d2d9e4;border-radius:14px;background:#fff;color:#172033;overflow:hidden;box-shadow:0 22px 80px #13253a40}
+.product-3d-dialog::backdrop{background:#14223599}
+.product-3d-layout{height:100%;display:flex;flex-direction:column}
+.product-3d-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 18px;border-bottom:1px solid #dce3ec}
+.product-3d-head h2{margin:0;font-size:17px;color:#172033}
+.product-3d-head p{margin:4px 0 0;font-size:12px;color:#64748b}
+.product-3d-close{flex:none;border:1px solid #d5dce6;border-radius:8px;background:#fff;color:#27364a;padding:8px 12px;font:inherit;cursor:pointer}
+.product-3d-frame{width:100%;flex:1;min-height:0;border:0;background:#14161a}
+@media(max-width:600px){.product-3d-dialog{width:100vw;height:100dvh;margin:0;border:0;border-radius:0}.product-3d-head{padding:10px 12px}.product-3d-head p{max-width:260px}.product-source-actions{padding:12px;gap:6px 10px}}

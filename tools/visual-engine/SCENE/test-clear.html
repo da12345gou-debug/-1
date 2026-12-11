@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#222;color:#fff;font:28px sans-serif}canvas{display:block}</style></head>
+<body><div style="position:fixed;left:10px;top:10px">CLEAR TEST HELLO 12345</div><canvas id="c" width="600" height="400"></canvas>
+<script>
+'use strict';
+const c=document.getElementById('c'),gl=c.getContext('webgl2',{alpha:false,antialias:false});
+gl.clearColor(1,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+const px=new Uint8Array(600*400*4);gl.readPixels(0,0,600,400,gl.RGBA,gl.UNSIGNED_BYTE,px);
+const out=document.createElement('canvas');out.width=600;out.height=400;const ctx=out.getContext('2d'),img=ctx.createImageData(600,400);
+for(let y=0;y<400;y++)img.data.set(px.subarray((399-y)*600*4,(400-y)*600*4),y*600*4);
+ctx.putImageData(img,0,0);
+window.TEST={ready:true,dataURL:out.toDataURL('image/png'),center:[px[((200*600)+300)*4],px[((200*600)+300)*4+1],px[((200*600)+300)*4+2],px[((200*600)+300)*4+3]],error:gl.getError()};
+</script></body></html>

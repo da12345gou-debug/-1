@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DEMO一键生成</title>
     <link rel="stylesheet" href="style.css?v=20261211-preserve-original" />
+    <link rel="stylesheet" href="/product-image-picker.css?v=20261211" />
   </head>
   <body>
     <div id="lockScreen" class="lock-screen" hidden>
@@ -41,7 +42,7 @@
           </div>
 
           <div class="upload-grid">
-            <label class="drop-card">
+            <label class="drop-card product-source-peer">
               <input id="referenceImage" type="file" accept="image/*" />
               <div id="referencePreview" class="drop-preview">
                 <span class="drop-icon">KV</span>
@@ -50,14 +51,20 @@
               </div>
             </label>
 
-            <label class="drop-card">
-              <input id="productImage" type="file" accept="image/*" />
-              <div id="productPreview" class="drop-preview">
-                <span class="drop-icon">PR</span>
-                <strong>产品组合图</strong>
-                <small>点击或拖拽上传</small>
+            <div class="product-source-field">
+              <div class="product-source-actions">
+                <button id="choose3dProduct" class="product-source-button" type="button"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>接入哲文 3D 引擎</span></button>
+                <span id="productSourceStatus" class="product-source-hint" role="status"></span>
               </div>
-            </label>
+              <label class="drop-card">
+                <input id="productImage" type="file" accept="image/*" />
+                <div id="productPreview" class="drop-preview">
+                  <span class="drop-icon">PR</span>
+                  <strong>产品组合图</strong>
+                  <small>点击或拖拽上传</small>
+                </div>
+              </label>
+            </div>
           </div>
         </section>
 
@@ -144,5 +151,6 @@
 
     <script src="fit-frame.js?v=20260707-biz-quiet-ui"></script>
     <script src="app.js?v=20261211-preserve-original"></script>
+    <script src="/product-image-picker.js?v=20261211"></script>
   </body>
 </html>

@@ -6,6 +6,7 @@
     <title>产品海报一键生成</title>
     <link rel="stylesheet" href="styles.css?v=20261202-model-switch" />
     <link rel="stylesheet" href="form-ui.css?v=20261211-optional-title-color" />
+    <link rel="stylesheet" href="/product-image-picker.css?v=20261211" />
   </head>
   <body>
     <section id="lockScreen" class="lock-screen" hidden>
@@ -88,11 +89,6 @@
               <input name="mainTone" required value="嫩绿色" />
             </label>
 
-            <label class="field" id="titleColorField">
-              <span class="field-label">标题颜色<small class="optional-mark">可选</small></span>
-              <input name="titleColor" value="白色点缀黄色" placeholder="可选，留空由模型自动搭配" />
-            </label>
-
             <label class="field">
               <span class="field-label">环境场景</span>
               <input name="environmentScene" required value="春日旷野露营环境" />
@@ -111,6 +107,11 @@
             <label class="field">
               <span class="field-label">副标题<small class="optional-mark">可选</small></span>
               <input name="subTitle" value="小度家用智能好物分享" placeholder="可选，留空则不生成副标题" />
+            </label>
+
+            <label class="field" id="titleColorField">
+              <span class="field-label">标题颜色<small class="optional-mark">可选</small></span>
+              <input name="titleColor" value="白色点缀黄色" placeholder="可选，留空由模型自动搭配" />
             </label>
 
           </div>
@@ -138,7 +139,11 @@
             </div>
           </div>
 
-          <div class="upload-grid">
+          <div class="product-source-panel">
+            <div class="product-source-actions">
+              <button id="choose3dProduct" class="product-source-button" type="button"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>接入哲文 3D 引擎</span></button>
+              <span id="productSourceStatus" class="product-source-hint" role="status">选产品、调角度，直接填入白底图</span>
+            </div>
             <label class="drop-zone">
               <input id="productImage" type="file" accept="image/png,image/jpeg,image/webp" />
               <span class="upload-copy">
@@ -188,5 +193,6 @@
       <img id="modalImage" alt="生成的运营聚合 KV 大图" />
     </div>
     <script src="app.js?v=20261211-optional-title-color"></script>
+    <script src="/product-image-picker.js?v=20261211"></script>
   </body>
 </html>

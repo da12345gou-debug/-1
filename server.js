@@ -12,6 +12,7 @@ import { GenerationBudget } from "./tools/generation-budget.mjs";
 import { readBudgetReceipts, budgetReceiptCookie } from "./tools/generation-budget-cookies.mjs";
 import { TrustedDevices } from "./tools/trusted-device.mjs";
 import { resolveGenerationModels } from "./tools/aggregate/image-models.mjs";
+import { visualEngineMount, serveVisualEngine } from "./tools/visual-engine-server.mjs";
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -871,6 +872,11 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const requestPath = decodeURIComponent(url.pathname);
+    if (requestPath === visualEngineMount || requestPath.startsWith(`${visualEngineMount}/`)) {
+      if (!isAuthorized(req)) return sendLocked(req, res);
+      await serveVisualEngine(req, res, requestPath);
+      return;
+    }
     if (requestPath === "/tools/jd-screen" || requestPath.startsWith("/tools/jd-screen/")) {
       if (!isAuthorized(req)) return sendLocked(req, res);
       sendJson(res, 503, { error: "该工具暂不可用，请稍后再试。" }, req.method);

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test scripts/extension-branches.test.mjs tools/admin-images.test.mjs tools/generation-budget.test.mjs tools/generation-budget-proxy.test.mjs tools/generation-budget-cookies.test.mjs tools/trusted-device.test.mjs tools/aggregate/image-models.test.mjs tools/copy/image-models.test.mjs"
+    "test": "node --test scripts/extension-branches.test.mjs tools/admin-images.test.mjs tools/generation-budget.test.mjs tools/generation-budget-proxy.test.mjs tools/generation-budget-cookies.test.mjs tools/trusted-device.test.mjs tools/aggregate/image-models.test.mjs tools/copy/image-models.test.mjs tools/visual-engine.test.mjs"
   },
   "engines": {
     "node": ">=20"

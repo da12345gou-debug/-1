@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>多产品同场景 P0 原型</title>
+<style>
+html,body{margin:0;height:100%;background:#17191d;color:#e9edf2;font:14px/1.5 "Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#canvas{max-width:100%;max-height:100%;background:#e3e6eb;box-shadow:0 20px 80px #0008;touch-action:none}
+#hud{position:fixed;left:18px;top:16px;max-width:390px;background:#0b0d10f2;border:1px solid #ffffff1f;border-radius:10px;padding:12px 14px;pointer-events:none}
+#hud h1{margin:0 0 6px;font-size:15px;font-weight:600;letter-spacing:.02em}
+#hud .sub{color:#9aa7b5;font-size:12px}
+#hud table{margin-top:8px;border-collapse:collapse;font-size:12px;width:100%}
+#hud td{padding:1px 0;color:#c6d0db}#hud td:first-child{color:#8fa0b2;padding-right:10px;white-space:nowrap}
+#status{margin-top:8px;color:#7fd1a8;font-size:12px}
+#errors{position:fixed;left:18px;bottom:16px;max-width:70vw;max-height:30vh;overflow:auto;background:#3a0d12ee;border:1px solid #ff6b6b66;border-radius:8px;padding:10px 12px;color:#ffc9c9;font:12px/1.45 Consolas,monospace;white-space:pre-wrap;display:none}
+#hint{position:fixed;right:18px;bottom:16px;color:#8c9aaa;font-size:12px;background:#0b0d10aa;padding:6px 10px;border-radius:8px}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="canvas" width="1200" height="800"></canvas></div>
+<div id="hud"><h1>多产品同场景 · P0 原型</h1><div class="sub">共享相机 / 灯光 / 环境 · 独立摆放 · 真实深度遮挡</div><table id="stats"></table><div id="status">准备中…</div></div>
+<div id="errors"></div>
+<div id="hint">拖动旋转 · 滚轮缩放</div>
+<script src="p0-shaders.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), canvas=$('canvas'), gl=canvas.getContext('webgl2',{alpha:false,antialias:false});
+const errors=[];
+function fail(error){errors.push(String(error&&error.stack||error));$('errors').style.display='block';$('errors').textContent=errors.join('\n\n');$('status').textContent='失败：'+String(error&&error.message||error);throw error;}
+window.addEventListener('error',e=>errors.push(String(e.error&&e.error.stack||e.message)));
+window.addEventListener('unhandledrejection',e=>errors.push(String(e.reason&&e.reason.stack||e.reason)));
+if(!gl)fail(Error('浏览器不支持 WebGL 2'));
+if(!window.SCENE_P0_SHADERS)fail(Error('缺少 p0-shaders.js，请先运行 tools/build-scene-p0.cjs'));
+const SHADERS=window.SCENE_P0_SHADERS;
+const params=new URLSearchParams(location.search);
+const REQUESTED=(params.get('products')||'MOON,C1200').split(',').map(s=>s.trim()).filter(Boolean);
+const LAYOUT=params.get('layout')||'row';
+const DEPTH=params.get('depth')!=='off';
+const DEBUG=(params.get('debug')||'').split(',').filter(Boolean);
+const PRODUCT_KEYS=['MOON','C1200','X10'];
+for(const key of REQUESTED)if(!PRODUCT_KEYS.includes(key))fail(Error('未知产品 '+key));
+const PRODUCTS=[];
+function status(text){$('status').textContent=text;}
+function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.async=false;s.onload=()=>{s.remove();resolve();};s.onerror=()=>{s.remove();reject(Error('无法加载 '+src));};document.head.appendChild(s);});}
+function halfToFloat(bits){const sign=bits&32768?-1:1,e=(bits>>10)&31,m=bits&1023;return sign*(e===0?m*Math.pow(2,-24):e===31?(m?NaN:Infinity):(1+m/1024)*Math.pow(2,e-15));}
+function projectSH(data,w,h){
+ const c0=Math.sqrt(1/(4*Math.PI)),c1=Math.sqrt(3/(4*Math.PI)),c2=Math.sqrt(15/(4*Math.PI)),c20=Math.sqrt(5/(16*Math.PI)),c22=Math.sqrt(15/(16*Math.PI));
+ const sums=new Float64Array(27),b=new Float64Array(9),sinPhi=new Float64Array(w),cosPhi=new Float64Array(w),dPhi=2*Math.PI/w;
+ for(let x=0;x<w;x++){const phi=((x+.5)/w-.5)*2*Math.PI;sinPhi[x]=Math.sin(phi);cosPhi[x]=Math.cos(phi);}
+ for(let y=0;y<h;y++){
+  const theta=(y+.5)*Math.PI/h,sy=Math.cos(theta),radius=Math.sin(theta),solidAngle=dPhi*(Math.cos(y*Math.PI/h)-Math.cos((y+1)*Math.PI/h));
+  for(let x=0;x<w;x++){
+   const px=radius*sinPhi[x],pz=radius*cosPhi[x];
+   b[0]=c0;b[1]=c1*px;b[2]=c1*sy;b[3]=c1*pz;b[4]=c2*px*sy;b[5]=c2*sy*pz;b[6]=c20*(3*sy*sy-1);b[7]=c2*px*pz;b[8]=c22*(px*px-pz*pz);
+   const i=(y*w+x)*3,r=halfToFloat(data[i]),g=halfToFloat(data[i+1]),blue=halfToFloat(data[i+2]);
+   if(!Number.isFinite(r)||!Number.isFinite(g)||!Number.isFinite(blue)||r<0||g<0||blue<0)throw Error('HDRI 辐射数据无效');
+   for(let k=0;k<9;k++){const weight=b[k]*solidAngle;sums[k*3]+=r*weight;sums[k*3+1]+=g*weight;sums[k*3+2]+=blue*weight;}
+  }
+ }
+ for(let k=0;k<9;k++){const convolution=k===0?1:k<4?2/3:1/4;for(let c=0;c<3;c++)sums[k*3+c]*=convolution;}
+ return new Float32Array(sums);
+}
+async function loadEnvHDRI(id){
+ await loadScript('../HDRI/manifest.js');
+ await loadScript('../HDRI/'+id+'.js');
+ const payload=window.HDR_PAYLOAD;delete window.HDR_PAYLOAD;
+ if(!payload||typeof payload.data!=='string')throw Error('HDRI 数据缺失');
+ const binary=atob(payload.data),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i+=8192)bytes.set(Uint8Array.from(binary.slice(i,i+8192),c=>c.charCodeAt(0)),i);
+ const radiance=new Uint16Array(bytes.buffer);
+ diffuseSH=projectSH(radiance,payload.w,payload.h);
+ gl.bindTexture(gl.TEXTURE_2D_ARRAY,envTexture);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+ gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGB16F,payload.w,payload.h,payload.layers,0,gl.RGB,gl.HALF_FLOAT,radiance);
+ gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ const error=gl.getError();if(error)throw Error('HDRI GPU 上传失败 0x'+error.toString(16));
+}
+function loadImage(src){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('无法加载贴图 '+src));im.src=src;});}
+function uploadTexture(source,{alphaOnly=false,repeat=false,mip=true}={}){
+ const iw=source.naturalWidth||source.width,ih=source.naturalHeight||source.height,max=gl.getParameter(gl.MAX_TEXTURE_SIZE),ratio=Math.min(1,max/Math.max(iw,ih)),w=Math.max(1,Math.floor(iw*ratio)),h=Math.max(1,Math.floor(ih*ratio));let image=source;
+ if(ratio<1){const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(source,0,0,w,h);image=cv;}
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+ if(alphaOnly){const cv=document.createElement('canvas');cv.width=w;cv.height=h;const context=cv.getContext('2d',{willReadFrequently:true});context.drawImage(image,0,0,w,h);const rgba=context.getImageData(0,0,w,h).data,alpha=new Uint8Array(w*h);for(let i=0;i<alpha.length;i++)alpha[i]=rgba[i*4+3];gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w,h,0,gl.RED,gl.UNSIGNED_BYTE,alpha);}
+ else{gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,image);}
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,repeat?gl.REPEAT:gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,repeat?gl.REPEAT:gl.CLAMP_TO_EDGE);
+ if(mip)gl.generateMipmap(gl.TEXTURE_2D);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+ const error=gl.getError();if(error)throw Error('贴图上传失败 0x'+error.toString(16));return t;
+}
+async function loadProductTextures(key){
+ if(key==='MOON'){
+  const entries=await Promise.all(Object.entries(MOON_TEXTURES).map(async([name,src])=>[name,uploadTexture(await loadImage('../MOON/'+src),{repeat:name==='fabric'})]));
+  return Object.fromEntries(entries);
+ }
+ if(key==='C1200'){
+  const cfg=C1200_PRODUCT.decal,image=await loadImage(C1200_TEXTURES.brand),[cx,cy,cw,ch]=cfg.crop,[aw,ah]=cfg.artSize,cv=document.createElement('canvas');
+  cv.width=aw;cv.height=ah;cv.getContext('2d').drawImage(image,cx,cy,cw,ch,0,0,aw,ah);
+  return {decal:uploadTexture(cv),glass:uploadTexture(await loadImage(C1200_TEXTURES.lens))};
+ }
+ if(key==='X10'){
+  const [landscape,camera,logo]=await Promise.all([loadImage('../X10/'+X10_TEXTURES.landscape),loadImage('../X10/'+X10_TEXTURES.camera),loadImage('../X10/'+X10_TEXTURES.logo)]);
+  return {landscape:uploadTexture(landscape),camera:uploadTexture(camera),logo:uploadTexture(logo,{alphaOnly:true})};
+ }
+ return {};
+}
+function capture(key){
+ let rec=null;
+ const s=document.createElement('script');
+ s.textContent='window.SCENE_P0_CAPTURE={key:'+JSON.stringify(key)+',rec:{product:'+key+'_PRODUCT,meta:'+key+'_ASSET_META,gz:'+key+'_ASSET_GZ,Geometry:'+key+'Geometry}};'+key+'_ASSET_GZ=null;';
+ document.head.appendChild(s);s.remove();
+ const captured=window.SCENE_P0_CAPTURE;delete window.SCENE_P0_CAPTURE;
+ if(!captured||captured.key!==key||!captured.rec.product||!captured.rec.meta||typeof captured.rec.gz!=='string')throw Error('无法捕获 '+key+' 资产全局变量');
+ return captured.rec;
+}
+async function inflate(encoded,meta,key){
+ const expected=meta.vertexBytes+meta.indexBytes;
+ if(typeof encoded!=='string'||!encoded.length)throw Error(key+' 压缩资产缺失');
+ if(encoded.length>80000000)throw Error(key+' 压缩资产长度越界');
+ const binary=atob(encoded),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i+=8192)bytes.set(Uint8Array.from(binary.slice(i,i+8192),c=>c.charCodeAt(0)),i);
+ const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),chunks=[];
+ let length=0;
+ try{
+  for(;;){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>expected)throw Error(key+' 解压超过预算');chunks.push(value);}
+  if(length!==expected)throw Error(key+' 解压长度不匹配：'+length+' / '+expected);
+  const raw=new Uint8Array(length);let at=0;for(const chunk of chunks){raw.set(chunk,at);at+=chunk.byteLength;}return raw.buffer;
+ }finally{chunks.length=0;bytes.fill(0);reader.releaseLock();}
+}
+function compile(name,vsSource,fsSource){
+ const make=(type,source)=>{const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(name+' shader 编译失败：'+gl.getShaderInfoLog(s));return s;};
+ const program=gl.createProgram();gl.attachShader(program,make(gl.VERTEX_SHADER,vsSource));gl.attachShader(program,make(gl.FRAGMENT_SHADER,fsSource));gl.linkProgram(program);
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(name+' 程序链接失败：'+gl.getProgramInfoLog(program));
+ const uniforms={},count=gl.getProgramParameter(program,gl.ACTIVE_UNIFORMS);
+ for(let i=0;i<count;i++){const info=gl.getActiveUniform(program,i),location=gl.getUniformLocation(program,info.name);uniforms[info.name.replace(/\[0\]$/,'')]=location;}
+ return {program,uniforms};
+}
+function mul(a,b){const o=new Float32Array(16);for(let col=0;col<4;col++)for(let row=0;row<4;row++)for(let k=0;k<4;k++)o[col*4+row]+=a[k*4+row]*b[col*4+k];return o;}
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>{const m=Math.hypot(...a)||1;return a.map(x=>x/m);};
+function lookAt(eye,target,up){const z=unit([eye[0]-target[0],eye[1]-target[1],eye[2]-target[2]]),x=unit(cross(up,z)),y=cross(z,x);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1]);}
+function perspective(fov,aspect,near,far){const k=1/Math.tan(fov/2);return new Float32Array([k/aspect,0,0,0,0,k,0,0,0,0,(far+near)/(near-far),-1,0,0,2*far*near/(near-far),0]);}
+function ortho(half,near,far){return new Float32Array([1/half,0,0,0,0,1/half,0,0,0,0,-2/(far-near),0,0,0,-(far+near)/(far-near),1]);}
+function modelMatrix(x,y,z,ry,s){const c=Math.cos(ry),n=Math.sin(ry);return new Float32Array([c*s,0,-n*s,0,0,s,0,0,n*s,0,c*s,0,x,y,z,1]);}
+function normalMatrix(ry){const c=Math.cos(ry),n=Math.sin(ry);return new Float32Array([c,0,-n,0,1,0,n,0,c]);}
+const SCALE=.9,BASE_Y=1.175*SCALE;
+const SLOTS={MOON:{x:-1.8,ry:18},C1200:{x:0,ry:0},X10:{x:2.0,ry:-18}};
+const OVERLAP={MOON:{x:-.32,z:.15,ry:14},C1200:{x:0,z:-.55,ry:0},X10:{x:.32,z:-1.25,ry:-14}};
+function place(product,index,total){
+ let x,z=0,ry;
+ if(LAYOUT==='overlap'){const slot=OVERLAP[product.key]||{x:0,z:0,ry:0};x=slot.x;z=slot.z;ry=slot.ry;}
+ else if(total===2){x=index===0?-.85:.85;ry=index===0?10:-10;}
+ else if(total===3){const slots=[{x:-1.32,z:-.25,ry:12},{x:0,z:-.55,ry:0},{x:1.32,z:-.25,ry:-12}],slot=slots[index]||slots[1];x=slot.x;z=slot.z;ry=slot.ry;}
+ else{x=(index-(total-1)/2)*1.9;ry=index===0?18:index===total-1?-18:0;}
+ product.model=modelMatrix(x,BASE_Y,z,ry*Math.PI/180,SCALE);product.normal=normalMatrix(ry*Math.PI/180);
+}
+const ENV=new Float32Array(27);ENV[0]=ENV[1]=ENV[2]=3.0;
+let diffuseSH=ENV;
+const KEY=unit([-.45,.9,.55]),FILL=unit([.65,.35,.7]);
+const CAM={az:0,el:13,dist:9.2,target:[0,1.0,0]};
+CAM.dist=LAYOUT==='overlap'?7.2:(REQUESTED.length>=3?7.9:6.2);
+let shadowTexture,shadowFramebuffer,shadowProgram,shadowVP,shadowDepthVP,whiteTexture,envTexture,constantProgram;
+// Light-camera pullback used as a shared-scene depth bias: stored depth sits slightly farther than the
+// receiver depth computed by each product shader, which keeps fine tessellation out of self-shadow moire.
+const SHADOW_DEPTH_BIAS=.04;
+// Debug stub: push clip-space z outside [0,1] so shadowAt() returns 1.0 instead of sampling an undefined matrix.
+const NO_SHADOW_VP=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,4,1]);
+function texture2D(){
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;
+}
+function initGPU(){
+ whiteTexture=texture2D();
+ envTexture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,envTexture);
+ const layers=7,data=new Uint16Array(layers*4);data.fill(0x3c00);
+ gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGBA16F,1,1,layers,0,gl.RGBA,gl.HALF_FLOAT,data);
+ gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+ gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ shadowTexture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,shadowTexture);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,2048,2048,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ shadowFramebuffer=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFramebuffer);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadowTexture,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
+ if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('阴影缓冲区不可用');
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ const shadow=compile('shadow','#version 300 es\nprecision highp float;layout(location=0)in vec3 p;layout(location=3)in mat4 instanceM;uniform mat4 lightVP,pose;void main(){gl_Position=lightVP*pose*instanceM*vec4(p,1.);}','#version 300 es\nprecision highp float;void main(){}');
+ shadowProgram=shadow.program;
+ const constant=compile('constant','#version 300 es\nprecision highp float;layout(location=0)in vec3 p;layout(location=3)in mat4 instanceM;uniform mat4 vp,pose;void main(){gl_Position=vp*pose*instanceM*vec4(p,1.);}','#version 300 es\nprecision highp float;out vec4 color;void main(){color=vec4(1,0,0,1);}');
+ constantProgram=constant.program;
+ shadowVP=mul(ortho(1.55,.1,8),lookAt([CAM.target[0]+KEY[0]*4,CAM.target[1]+KEY[1]*4,CAM.target[2]+KEY[2]*4],CAM.target,[0,1,0]));
+ // Depth pass uses a slightly pulled-back light camera so stored depth sits behind receiver depth.
+ shadowDepthVP=mul(ortho(1.55,.1,8),lookAt([CAM.target[0]+KEY[0]*(4+SHADOW_DEPTH_BIAS),CAM.target[1]+KEY[1]*(4+SHADOW_DEPTH_BIAS),CAM.target[2]+KEY[2]*(4+SHADOW_DEPTH_BIAS)],CAM.target,[0,1,0]));
+}
+function bindSharedTextures(){
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,whiteTexture);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,whiteTexture);
+ gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,shadowTexture);
+ gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D_ARRAY,envTexture);
+ gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,whiteTexture);
+ gl.activeTexture(gl.TEXTURE0);
+}
+function setCommon(product,eye,vp){
+ const u=product.uniforms,set1=(name,value)=>{if(u[name]!=null)gl.uniform1f(u[name],value);},seti=(name,value)=>{if(u[name]!=null)gl.uniform1i(u[name],value);},set3=(name,value)=>{if(u[name]!=null)gl.uniform3fv(u[name],value);},set4=(name,value)=>{if(u[name]!=null)gl.uniform4fv(u[name],value);};
+ if(u.vp)gl.uniformMatrix4fv(u.vp,false,vp);
+ set3('eye',eye);set3('key',KEY);set3('envTintColor',[1,1,1]);set3('customKeyColor',[1,1,1]);set3('fillColor',[1,1,1]);set3('fillDir',FILL);
+ // Defaults follow the approved standalone scene-matched look (metal002).
+ set1('exposure',1);set1('style',0);set1('orthographic',0);set1('envRotation',65);set1('envIntensity',DEBUG.includes('noenv')?0:2.5);set1('reflectionGain',DEBUG.includes('noenv')?0:1);set1('aoGain',1);set1('hdrTilt',0);set1('customKeyPower',DEBUG.includes('nolight')?0:(DEBUG.includes('noenv')?1.15:.18));set1('fillPower',DEBUG.includes('nolight')?0:(DEBUG.includes('noenv')?.13:0));set1('keySoftness',.65);
+ if(u.shadowVP)gl.uniformMatrix4fv(u.shadowVP,false,DEBUG.includes('noshadow')?NO_SHADOW_VP:shadowVP);
+ if(u.diffuseSH)gl.uniform3fv(u.diffuseSH,DEBUG.includes('noenv')?new Float32Array(27):diffuseSH);
+ set1('portrait',0);set1('logoEnabled',0);set1('grilleEnabled',0);set1('decalOn',0);set1('glassOn',0);set1('uvChannel',0);set1('fabricBump',0);
+ if(u.uvTransform)gl.uniformMatrix3fv(u.uvTransform,false,new Float32Array([1,0,0,0,1,0,0,0,1]));
+ seti('screenTex',0);seti('logoTex',1);seti('lensTex',4);seti('materialTex',0);seti('decalTex',4);seti('glassTex',1);seti('shadowTex',2);seti('envTex',3);
+}
+function setMaterial(product,batch){
+ const key=batch.materialKey,table=product.product.materials||{},m=table[key]||table.housing||table.whiteModel;
+ if(!m)throw Error(product.key+' 未知材质 '+key);
+ const d=(product.product.materialDefaults&&product.product.materialDefaults[key])||{},u=product.uniforms,set1=(name,value)=>{if(u[name]!=null)gl.uniform1f(u[name],value);},set3=(name,value)=>{if(u[name]!=null)gl.uniform3fv(u[name],value);},set4=(name,value)=>{if(u[name]!=null)gl.uniform4fv(u[name],value);};
+ if(u.base)gl.uniform3fv(u.base,m.slice(0,3));
+ set1('rough',d.rough!==undefined?d.rough:m[3]);set1('spec',m[4]);set1('specGain',d.spec!==undefined?d.spec:1);set1('metalness',d.metal||0);set1('coat',d.coat||0);set1('coatR',d.coatR!==undefined?d.coatR:.2);set1('textureGain',d.tex!==undefined?d.tex:1);set1('mode',m[5]||0);
+ set1('decalOn',0);set1('glassOn',0);set1('uvChannel',0);set1('fabricBump',0);set1('logoEnabled',0);set1('grilleEnabled',0);
+ if(u.uvTransform)gl.uniformMatrix3fv(u.uvTransform,false,new Float32Array([1,0,0,0,1,0,0,0,1]));
+ if(product.key==='MOON'){
+  const route=product.product.routeFor(batch);set1('uvChannel',route.uv);set1('fabricBump',route.bump||0);
+  if(u.uvTransform)gl.uniformMatrix3fv(u.uvTransform,false,new Float32Array(route.transform));
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,route.texture?product.textures[route.texture]:whiteTexture);gl.uniform1i(u.materialTex,0);
+ }else if(product.key==='C1200'){
+  const glass=product.product.glassByGeometry[batch.geometryId];
+  set1('decalOn',batch.geometryId===product.product.decal.geometryId?1:0);set1('glassOn',glass?1:0);
+  if(glass){set4('glassRect',[glass.center[0],glass.center[1],glass.radius,1]);set1('glassRot',glass.rot===180?1:0);}
+  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,product.textures.decal);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,product.textures.glass);
+ }else if(product.key==='X10'){
+  const grille=product.product.grilleAdapter,grilleActive=grille.matches(batch,product.meta);
+  set1('grilleEnabled',grilleActive?1:0);
+  if(grilleActive){set4('grillePlane',grille.plane);set4('grilleBounds',grille.bounds);set4('grilleDepth',grille.depth);set1('grilleStrength',grille.strength);}
+  const logo=product.product.logoAdapter,logoActive=logo.matches(batch,product.meta);
+  set1('logoEnabled',logoActive?1:0);
+  if(logoActive){if(u.logoUVMatrix)gl.uniformMatrix4fv(u.logoUVMatrix,false,logo.localToUV);set4('logoPlane',logo.plane);set1('logoTolerance',logo.tolerance);set1('logoUpwardMin',logo.upwardMin);set3('logoInk',logo.ink);}
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,product.textures.landscape);gl.uniform1i(u.screenTex,0);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,product.textures.logo);gl.uniform1i(u.logoTex,1);
+  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,product.textures.camera);gl.uniform1i(u.lensTex,4);
+ }
+}
+let shadowSignature='';
+function updateShadow(){
+ // Static 2-3 product scenes render the shadow map only when placement or light changes.
+ const signature=PRODUCTS.map(p=>p.model.join(',')).join('|')+'|'+KEY.join(',')+'|'+SHADOW_DEPTH_BIAS;
+ if(signature===shadowSignature)return;
+ shadowSignature=signature;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFramebuffer);gl.viewport(0,0,2048,2048);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.clearDepth(1);gl.clear(gl.DEPTH_BUFFER_BIT);
+ gl.useProgram(shadowProgram);gl.uniformMatrix4fv(gl.getUniformLocation(shadowProgram,'lightVP'),false,shadowDepthVP);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.2,2);
+ if(!DEBUG.includes('noshadowdraw'))for(const product of PRODUCTS){product.geometry.draw(shadowProgram,'selfDepth',()=>{gl.uniformMatrix4fv(gl.getUniformLocation(shadowProgram,'pose'),false,product.model);});}
+ gl.disable(gl.POLYGON_OFFSET_FILL);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+function camera(){
+ const a=CAM.az*Math.PI/180,e=CAM.el*Math.PI/180,dir=[Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e)];
+ const eye=[CAM.target[0]+dir[0]*CAM.dist,CAM.target[1]+dir[1]*CAM.dist,CAM.target[2]+dir[2]*CAM.dist];
+ return {eye,vp:mul(perspective(28*Math.PI/180,canvas.width/canvas.height,.05,100),lookAt(eye,CAM.target,[0,1,0]))};
+}
+function render(){
+ const started=performance.now();
+ updateShadow();
+ bindSharedTextures();
+ const {eye,vp}=camera();
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(.89,.9,.92,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ if(DEPTH)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+ if(DEBUG.includes('constant')){
+  gl.useProgram(constantProgram);gl.uniformMatrix4fv(gl.getUniformLocation(constantProgram,'vp'),false,vp);
+  for(const product of PRODUCTS)product.geometry.draw(constantProgram,'constant',()=>{gl.uniformMatrix4fv(gl.getUniformLocation(constantProgram,'pose'),false,product.model);});
+ }else{
+  for(const product of PRODUCTS){
+   gl.useProgram(product.program);setCommon(product,eye,vp);bindSharedTextures();
+   product.geometry.draw(product.program,'main',batch=>{
+    gl.uniformMatrix4fv(product.uniforms.pose,false,product.model);
+    if(product.uniforms.poseNormal)gl.uniformMatrix3fv(product.uniforms.poseNormal,false,product.normal);
+    setMaterial(product,batch);
+   });
+  }
+ }
+ gl.bindVertexArray(null);
+ const error=gl.getError();if(error)throw Error('WebGL 错误 0x'+error.toString(16));
+ const elapsed=performance.now()-started;
+ window.SCENE_P0.lastFrameMs=elapsed;
+ return elapsed;
+}
+function samplePixels(){
+ const width=canvas.width,height=canvas.height,px=new Uint8Array(width*height*4);
+ gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,px);
+ const thirds=[0,0,0];let nonBackground=0,dark=0,bright=0,sum=0,min=255,max=0;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=(y*width+x)*4,r=px[i],g=px[i+1],b=px[i+2];
+  if(Math.abs(r-227)+Math.abs(g-230)+Math.abs(b-235)>18){nonBackground++;thirds[Math.min(2,Math.floor(x*3/width))]++;}
+  const lum=.2126*r+.7152*g+.0722*b;sum+=lum;if(lum<min)min=lum;if(lum>max)max=lum;if(lum<80)dark++;if(lum>245)bright++;
+ }
+ return {width,height,nonBackground,coverage:nonBackground/(width*height),thirds,dark,bright,mean:sum/(width*height),min,max,glError:gl.getError()};
+}
+function snapshot(){
+ render();
+ const width=canvas.width,height=canvas.height,px=new Uint8Array(width*height*4);
+ gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,px);
+ const output=document.createElement('canvas');output.width=width;output.height=height;
+ const context=output.getContext('2d'),image=context.createImageData(width,height);
+ for(let y=0;y<height;y++)image.data.set(px.subarray((height-1-y)*width*4,(height-y)*width*4),y*width*4);
+ context.putImageData(image,0,0);
+ return output.toDataURL('image/png');
+}
+function textureInfo(){
+ const units=[],errors=[];
+ for(let unit=0;unit<6;unit++){
+  gl.activeTexture(gl.TEXTURE0+unit);
+  const flat=gl.getParameter(gl.TEXTURE_BINDING_2D),array=gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
+  let flatInfo=null,arrayInfo=null;
+  if(flat){flatInfo={width:gl.getTexParameter(gl.TEXTURE_2D,gl.TEXTURE_WIDTH),height:gl.getTexParameter(gl.TEXTURE_2D,gl.TEXTURE_HEIGHT)};const e=gl.getError();if(e)errors.push({unit,query:'flat',error:e});}
+  if(array){arrayInfo={width:gl.getTexParameter(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WIDTH),height:gl.getTexParameter(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_HEIGHT),depth:gl.getTexParameter(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_DEPTH)};const e=gl.getError();if(e)errors.push({unit,query:'array',error:e});}
+  units.push({unit,flat:flatInfo,array:arrayInfo});
+ }
+ gl.activeTexture(gl.TEXTURE0);
+ return {units,errors};
+}
+function probeTexture(texture){
+ if(!texture)return null;
+ const framebuffer=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+ const status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);let pixel=null;
+ if(status===gl.FRAMEBUFFER_COMPLETE){gl.readBuffer(gl.COLOR_ATTACHMENT0);const data=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,data);pixel=Array.from(data);}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(framebuffer);
+ return {status,pixel};
+}
+function diagnostics(){
+ const product=PRODUCTS[0];
+ if(!product)return {textures:textureInfo()};
+ gl.useProgram(product.program);
+ const read=name=>{const location=product.uniforms[name];return location==null?null:gl.getUniform(product.program,location);};
+ const uniforms={textureGain:read('textureGain'),mode:read('mode'),decalOn:read('decalOn'),glassOn:read('glassOn'),uvChannel:read('uvChannel'),fabricBump:read('fabricBump'),base:Array.from(read('base')||[]),rough:read('rough'),metalness:read('metalness'),screenTex:read('screenTex'),materialTex:read('materialTex'),shadowTex:read('shadowTex'),envTex:read('envTex')};
+ const uniformError=gl.getError();
+ const probes=[];
+ for(let unit=0;unit<5;unit++){gl.activeTexture(gl.TEXTURE0+unit);const flat=gl.getParameter(gl.TEXTURE_BINDING_2D);probes.push({unit,isWhite:flat===whiteTexture,probe:probeTexture(flat)});}
+ gl.activeTexture(gl.TEXTURE0);
+ probes.push({unit:'white-direct',probe:probeTexture(whiteTexture)});
+ return {key:product.key,textures:textureInfo(),uniforms,uniformError,probes};
+}
+function hud(){
+ const rows=PRODUCTS.map(product=>'<tr><td>'+product.key+'</td><td>'+product.geometry.stats.instanceTriangles.toLocaleString()+' 三角形 · '+product.geometry.stats.drawsPerPass+' draws · '+product.loadMs+' ms</td></tr>').join('');
+ $('stats').innerHTML=rows+'<tr><td>总计</td><td>'+PRODUCTS.reduce((s,p)=>s+p.geometry.stats.instanceTriangles,0).toLocaleString()+' 三角形 · '+PRODUCTS.length+' 款</td></tr>';
+}
+async function init(){
+ if(!SHADERS)throw Error('shader 包缺失');
+ initGPU();
+ status('加载 HDRI …');
+ await loadEnvHDRI('metal002');
+ for(const key of REQUESTED){
+  const started=performance.now();
+  status('加载 '+key+' …');
+  await loadScript('../'+key+'/product.js');await loadScript('../'+key+'/geometry.js');await loadScript('../'+key+'/asset.js');await loadScript('../'+key+'/textures.js');
+  const captured=capture(key);
+  if(!SHADERS[key])throw Error('缺少 '+key+' shader');
+  const compiled=compile(key,SHADERS[key].vs,SHADERS[key].fs);
+  if(key==='C1200'){gl.useProgram(compiled.program);const u=compiled.uniforms,cfg=C1200_PRODUCT.decal;gl.uniform4fv(u.decalRect,cfg.uvRect);gl.uniform4fv(u.decalArt,[0,0,1,1]);gl.uniform3fv(u.decalInk,cfg.ink);}
+  if(key==='X10'){gl.useProgram(compiled.program);const u=compiled.uniforms;gl.uniform4fv(u.screenUVRange,X10_PRODUCT.screenUVRange);gl.uniform4fv(u.lensUVRange,X10_PRODUCT.lensUVRange);}
+  status('加载 '+key+' 贴图 …');
+  const textures=await loadProductTextures(key);
+  status('解压 '+key+' 几何 …');
+  const raw=await inflate(captured.gz,captured.meta,key);
+  const geometry=new captured.Geometry(gl,captured.meta,raw,captured.product);
+  const product={key,product:captured.product,meta:captured.meta,geometry,textures,program:compiled.program,uniforms:compiled.uniforms,loadMs:Math.round(performance.now()-started)};
+  PRODUCTS.push(product);place(product,PRODUCTS.length-1,REQUESTED.length);
+  hud();
+ }
+ window.SCENE_P0.products=PRODUCTS.map(p=>({key:p.key,triangles:p.geometry.stats.instanceTriangles,draws:p.geometry.stats.drawsPerPass,loadMs:p.loadMs,programVerified:!!p.uniforms.vp,extent:p.meta.extent||null,materials:Object.fromEntries(Object.entries(p.geometry.batches.reduce((acc,b)=>{const r=acc[b.materialKey||'?']=acc[b.materialKey||'?']||{batches:0,triangles:0};r.batches++;r.triangles+=b.indexCount/3*b.instances.length;return acc;},{}))) }));
+ status('渲染中…');
+ render();
+ window.SCENE_P0.pixels=samplePixels();
+ window.SCENE_P0.ready=true;
+ status('就绪 · '+PRODUCTS.length+' 款 · 首帧 '+Math.round(window.SCENE_P0.lastFrameMs)+' ms');
+ hud();
+}
+let drag=null;
+canvas.addEventListener('pointerdown',event=>{drag={x:event.clientX,y:event.clientY};canvas.setPointerCapture(event.pointerId);});
+canvas.addEventListener('pointermove',event=>{if(!drag)return;CAM.az-= (event.clientX-drag.x)*.35;CAM.el=Math.max(-80,Math.min(80,CAM.el+(event.clientY-drag.y)*.3));drag={x:event.clientX,y:event.clientY};render();});
+canvas.addEventListener('pointerup',event=>{drag=null;try{canvas.releasePointerCapture(event.pointerId);}catch{}});
+canvas.addEventListener('wheel',event=>{event.preventDefault();CAM.dist=Math.max(3.5,Math.min(20,CAM.dist*Math.exp(event.deltaY*.001)));render();},{passive:false});
+window.SCENE_P0={ready:false,errors,products:[],lastFrameMs:0,layout:LAYOUT,depth:DEPTH,requested:REQUESTED,debug:DEBUG};
+window.SCENE_P0.sample=()=>{render();return samplePixels();};
+window.SCENE_P0.snapshot=snapshot;
+window.SCENE_P0.diagnostics=diagnostics;
+init().catch(fail);
+</script>
+</body>
+</html>
