@@ -1,6 +1,5 @@
 const tools = {
   landing: {
-    disabled: true,
     title: "落地页延展",
     kind: "Landing Copy",
     desc: "拖入KV和原型图就可以生成落地页。",
@@ -49,7 +48,7 @@ const loginView = document.querySelector("#loginView");
 const workbenchView = document.querySelector("#workbenchView");
 const unlockMessage = document.querySelector("#unlockMessage");
 const accessPassword = document.querySelector("#accessPassword");
-const cards = Array.from(document.querySelectorAll(".tool-card"));
+const cards = Array.from(document.querySelectorAll(".tool-card:not([hidden])"));
 const frame = document.querySelector("#toolFrame");
 const activeKind = document.querySelector("#activeKind");
 const activeTitle = document.querySelector("#activeTitle");
@@ -86,7 +85,7 @@ function requestJson(url, options = {}) {
 }
 
 function normalizeTool(value) {
-  return tools[value] && !tools[value].disabled ? value : "aggregate";
+  return tools[value] && !tools[value].disabled && cards.some(card => card.dataset.tool === value) ? value : "aggregate";
 }
 
 function setStatus(key) {

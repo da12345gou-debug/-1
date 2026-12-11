@@ -43,7 +43,6 @@ if (!existsSync(generatedOutputRoot)) mkdirSync(generatedOutputRoot, { recursive
 const tools = [
   {
     id: "landing",
-    disabled: true,
     name: "落地页一键延展",
     sourceUrl: "http://127.0.0.1:4174/",
     port: Number(process.env.LANDING_COPY_PORT || 5174),
@@ -428,7 +427,7 @@ function generationCost(tool, body) {
 }
 
 function reserveSharedQuota(req, tool, body) {
-  if (isOwner(req)) return { ok: true, count: 0, reserved: false, type: "shared" };
+  if (isOwner(req) || isUnlimitedDevice(req)) return { ok: true, count: 0, reserved: false, type: "shared" };
   const count = generationCost(tool, body);
   const usage = dailyUsage();
   if (usage.total + count > sharedDailyLimit) {
@@ -452,7 +451,7 @@ function reserveSharedQuota(req, tool, body) {
 }
 
 function releaseSharedQuota(req, tool, count) {
-  if (isOwner(req) || !count) return;
+  if (isOwner(req) || isUnlimitedDevice(req) || !count) return;
   const usage = dailyUsage();
   usage.total = Math.max(0, usage.total - count);
   if (tool.id === "aggregate") usage.aggregate = Math.max(0, usage.aggregate - count);
@@ -645,7 +644,7 @@ async function proxyMountedTool(req, res, tool, pathname) {
       let models;
       try {
         models = tool.id === "aggregate" ? resolveGenerationModels(parsedBody)
-          : Array(parsedBody?.mode === "v2" ? 2 : 1).fill(process.env.OPENAI_IMAGE_MODEL || "gpt-image-2-1K");
+          : Array(parsedBody?.mode === "v2" ? 2 : 1).fill(resolveGenerationModels({ model: parsedBody?.model })[0]);
       } catch (error) { sendJson(res, error.status || 400, { error: error.message }); return; }
       quota = await generationBudget.reserveModels(budgetUser, models, { unlimited: isUnlimitedDevice(req) });
       if (quota.budget) quota.budget = budgetForDevice(req, quota.budget);

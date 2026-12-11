@@ -7,6 +7,8 @@ const productInput = document.querySelector("#productImage");
 const referencePreview = document.querySelector("#referencePreview");
 const productPreview = document.querySelector("#productPreview");
 const modeInput = document.querySelector("#modeInput");
+const imageModelInput = document.querySelector("#imageModel");
+imageModelInput.value = "gpt-image-2-1K";
 const ratioInput = document.querySelector("#ratioInput");
 const mainTitleInput = document.querySelector("#mainTitleInput");
 const subTitleInput = document.querySelector("#subTitleInput");
@@ -370,6 +372,7 @@ generateBtn.addEventListener("click", async () => {
   try {
     const result = await postJson("/api/generate", {
       mode,
+      model: imageModelInput.value,
       referenceImage: referenceDataUrl,
       productImage: productDataUrl,
       ratio: ratioInput.value.trim(),

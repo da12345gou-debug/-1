@@ -192,6 +192,8 @@ button { cursor: pointer; }
 }
 
 .tool-nav { display: grid; gap: var(--card-gap); }
+.tool-card[hidden] { display: none !important; }
+
 .tool-card {
   appearance: none;
   position: relative;

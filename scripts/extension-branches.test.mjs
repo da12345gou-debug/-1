@@ -15,7 +15,7 @@ const listen = async (server) => {
   return server.address().port;
 };
 
-test("all five unavailable branches reject direct access and generation", { timeout: 30000 }, async (t) => {
+test("landing remains available while the four other branches stay hidden and unavailable", { timeout: 30000 }, async (t) => {
   const received = [];
   const upstreams = [];
   const ports = {};
@@ -86,15 +86,21 @@ test("all five unavailable branches reject direct access and generation", { time
   for (const id of ["aggregate", "copy", "landing", "extend", "extend-multi", "extend-background"]) {
     assert(index.includes(`data-tool="${id}"`));
   }
-  for (const id of ["landing", "extend", "extend-multi", "extend-background", "jd-screen"]) {
-    assert.match(index, new RegExp(`data-tool="${id}" disabled`));
+  for (const id of ["aggregate", "copy", "landing"]) {
+    const button = index.match(new RegExp(`<button[^>]*data-tool="${id}"[^>]*>`))?.[0];
+    assert.ok(button);
+    assert.doesNotMatch(button, /\bhidden\b|\bdisabled\b/);
+  }
+  for (const id of ["extend", "extend-multi", "extend-background", "jd-screen"]) {
+    assert.match(index, new RegExp(`data-tool="${id}" hidden disabled`));
     assert.equal((await request(`/tools/${id}/`)).status, 503);
     assert.equal((await request(`/tools/${id}/api/extend-image`, { runId: `${id}-first` })).status, 503);
   }
   const statuses = (await (await request("/api/tools")).json()).tools;
-  for (const id of ["landing", "extend", "extend-multi", "extend-background"]) {
+  for (const id of ["extend", "extend-multi", "extend-background"]) {
     assert.equal(statuses.find((tool) => tool.id === id).status.disabled, true);
   }
+  assert.notEqual(statuses.find(tool => tool.id === "landing").status.disabled, true);
   assert.equal((await request('/tools/extend/server.js')).status, 503);
   assert.equal((await request("/tools/extend-background/api/extend-image", null)).status, 503);
   assert.equal(received.length, 0);

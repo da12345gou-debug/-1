@@ -52,7 +52,7 @@ test('workbench enforces persistent per-user money limits across model changes a
   assert.equal(results.filter(x => x.status === 202).every(x => x.receipts.some(cookie => cookie.startsWith('gtm_budget_'))), true);
   assert.equal(results.filter(x => x.status === 429).length, 4);
   assert.equal((await balance(user)).remainingFen, 20);
-  const demo = await generate(user, 'ignored-client-model', { mode: 'v2' }, 'copy');
+  const demo = await generate(user, 'gpt-image-2-1K', { mode: 'v2' }, 'copy');
   assert.equal(demo.status, 202);
   assert.equal(demo.body.budget.remainingFen, 0);
   const exhausted = await generate(user, 'gpt-image-2-1K');
@@ -66,6 +66,11 @@ test('workbench enforces persistent per-user money limits across model changes a
   const mixed = await generate(other, 'gpt-image-2-1K', { imageCount: 2, models: ['gpt-image-2-1K', 'gpt-image-2.5'] });
   assert.equal(mixed.status, 202);
   assert.equal(mixed.body.budget.remainingFen, 460);
+  const demo25 = await generate(other, 'gpt-image-2.5', { mode: 'v1' }, 'copy');
+  assert.equal(demo25.body.budget.remainingFen, 430);
+  const demo25Fusion = await generate(other, 'gpt-image-2.5', { mode: 'v2' }, 'copy');
+  assert.equal(demo25Fusion.body.budget.remainingFen, 370);
+  assert.equal((await generate(other, 'invalid-demo-model', { mode: 'v1' }, 'copy')).status, 400);
   assert.ok(mixed.receipts.some(cookie => /\.40\./.test(cookie)));
   assert.equal((await generate(other, 'gpt-image-2-1K', { imageCount: 3 })).status, 400);
   assert.equal((await generate(other, 'gpt-image-2-1K', { imageCount: 2, models: ['gpt-image-2.5'] })).status, 400);

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import dns from "node:dns";
+import { resolveDemoImageRequest } from "./image-models.mjs";
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -395,18 +396,21 @@ function friendlyUpstreamError(message) {
   return text || "图片生成失败。";
 }
 
-async function callImageEdit({ prompt, images, size, outputFormat = "png" }) {
+async function callImageEdit({ prompt, images, size, request, outputFormat = "png" }) {
   const form = new FormData();
-  form.append("model", imageModel());
+  form.append("model", request.model);
   form.append("prompt", prompt);
   form.append("size", size);
-  form.append("quality", imageQuality());
-  form.append("output_format", outputFormat);
+  form.append("n", "1");
+  if (!request.is25) {
+    form.append("quality", imageQuality());
+    form.append("output_format", outputFormat);
+  }
   for (const image of images) form.append("image[]", image.blob, image.filename);
 
-  const upstream = await fetchOpenAI(`${normalizeBaseUrl()}/images/edits`, {
+  const upstream = await fetchOpenAI(`${request.apiBaseUrl}/images/edits`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+    headers: { Authorization: `Bearer ${request.apiKey}` },
     body: form
   }, 1);
   const result = await upstream.json();
@@ -420,21 +424,16 @@ async function callImageEdit({ prompt, images, size, outputFormat = "png" }) {
   return extractImageResult(result);
 }
 
-async function callImageGenerate({ prompt, size, outputFormat = "png" }) {
-  const upstream = await fetchOpenAI(`${normalizeBaseUrl()}/images/generations`, {
+async function callImageGenerate({ prompt, size, request, outputFormat = "png" }) {
+  const payload = { model: request.model, prompt, size, n: 1 };
+  if (!request.is25) Object.assign(payload, { quality: imageQuality(), output_format: outputFormat, response_format: "b64_json" });
+  const upstream = await fetchOpenAI(`${request.apiBaseUrl}/images/generations`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${request.apiKey}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({
-      model: imageModel(),
-      prompt,
-      size,
-      quality: imageQuality(),
-      output_format: outputFormat,
-      response_format: "b64_json"
-    })
+    body: JSON.stringify(payload)
   }, 1);
   const result = await upstream.json();
   if (!upstream.ok) {
@@ -492,10 +491,16 @@ function extractImageResult(result) {
   return { imageBase64 };
 }
 
+async function materializeImage(imageResult) {
+  if (!imageResult.imageUrl) return imageResult;
+  const response = await fetchOpenAI(imageResult.imageUrl, { method: "GET" });
+  if (!response.ok) throw new Error("生成结果下载失败，请稍后重试。");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return { imageBase64: bytes.toString("base64") };
+}
+
 async function saveGeneratedImage(imageResult, outputFormat = "png") {
-  if (imageResult.imageUrl) {
-    return { image: imageResult.imageUrl, downloadUrl: imageResult.imageUrl };
-  }
+  imageResult = await materializeImage(imageResult);
   const filename = `${crypto.randomUUID()}.${outputFormat}`;
   const filePath = path.join(outputDir, filename);
   await new Promise((resolve, reject) => {
@@ -531,9 +536,12 @@ async function runGenerateJob(job, body) {
     job.startedAt = Date.now();
 
     const ratio = String(body.ratio || "original").trim();
-    const mode = String(body.mode || "v1").trim();
+    const mode = body.mode === "v2" ? "v2" : "v1";
     const outputFormat = "png";
-    const size = sizeFromRatio(ratio);
+    const request = resolveDemoImageRequest(body);
+    const size = request.size;
+    job.model = request.model;
+    job.modelLabel = request.modelLabel;
     const mainTitle = String(body.mainTitle || "").trim();
     const subTitle = String(body.subTitle || "").trim();
     const adjustments = String(body.adjustments || "").trim();
@@ -552,12 +560,11 @@ async function runGenerateJob(job, body) {
 
       job.message = "2.0 第二步：纯文本复现参考 KV";
       const step1Prompt = buildV2Step1GenerationPrompt(extractedPrompt);
-      const intermediate = await callWithBusyRetry(job, "2.0 第二步：纯文本复现参考 KV", () =>
-        callImageGenerate({ prompt: step1Prompt, size, outputFormat })
+      const intermediateReply = await callWithBusyRetry(job, "2.0 第二步：纯文本复现参考 KV", () =>
+        callImageGenerate({ prompt: step1Prompt, size, request, outputFormat })
       );
-      const intermediateDataUrl = intermediate.imageUrl
-        ? intermediate.imageUrl
-        : `data:image/${outputFormat};base64,${intermediate.imageBase64}`;
+      const intermediate = await materializeImage(intermediateReply);
+      const intermediateDataUrl = `data:image/${outputFormat};base64,${intermediate.imageBase64}`;
 
       job.message = "2.0 第三步：分析产品槽位和标题";
       const slotAnalysis = await callVisionText({
@@ -572,6 +579,7 @@ async function runGenerateJob(job, body) {
         callImageEdit({
           prompt: step3Prompt,
           size,
+          request,
           outputFormat,
           images: [product, intermediateBlob]
         })
@@ -583,6 +591,7 @@ async function runGenerateJob(job, body) {
         callImageEdit({
           prompt,
           size,
+          request,
           outputFormat,
           images: [product, reference]
         })
@@ -626,11 +635,11 @@ async function handleGenerate(req, res) {
     if (!checkUsage(req)) return sendJson(res, 429, { error: `今日生成次数已达上限（${dailyLimit} 次）。` });
 
     const body = JSON.parse(await readBody(req));
-    const apiKey = String(process.env.OPENAI_API_KEY || "").trim();
-    if (!apiKey) return sendJson(res, 400, { error: "服务端未配置 OpenAI API Key。" });
+    resolveDemoImageRequest(body);
     if (!body.referenceImage || !body.productImage) return sendJson(res, 400, { error: "请上传参考 KV 图和产品组合图。" });
 
     const mode = String(body.mode || "v1") === "v2" ? "v2" : "v1";
+    if (mode === "v2" && !String(process.env.OPENAI_API_KEY || "").trim()) return sendJson(res, 400, { error: "2.0 融合版的视觉分析服务密钥尚未配置。" });
     const id = crypto.randomUUID();
     const job = {
       id,
@@ -648,7 +657,7 @@ async function handleGenerate(req, res) {
     sendJson(res, 202, { jobId: id, status: job.status, estimatedSeconds: job.estimatedSeconds, mode });
   } catch (error) {
     const cause = error.cause?.code || error.cause?.message;
-    sendJson(res, 500, { error: cause ? `${error.message} (${cause})` : error.message });
+    sendJson(res, error.status || 500, { error: cause ? `${error.message} (${cause})` : error.message });
   }
 }
 
@@ -714,6 +723,7 @@ const server = http.createServer(async (req, res) => {
   res.end("Method not allowed");
 });
 
-server.listen(port, () => {
+export { server, runGenerateJob };
+if (process.env.NODE_ENV !== "test") server.listen(port, process.env.HOST || "0.0.0.0", () => {
   process.stdout?.write(`UU KV running at http://127.0.0.1:${port}\n`);
 });
