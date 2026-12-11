@@ -62,6 +62,6 @@ export function buildPrompt(rawFields = {}) {
   fields.removeRobot = fields.removeRobot === true;
   for (const key of ["mainTitle", "subTitle", "titleColor", "floatingElement"]) fields[key] = String(fields[key] ?? "").trim();
   return (fields.layout === "landscape" ? buildLandscapePrompt(fields) : buildPortraitPrompt(fields))
-    + "\n\n画面的镜头视角严格按照我给出的产品白底图；当白底图中多个产品的透视明显不一致时，此条不适用。";
+    + "\n\n画面的镜头视角严格按照我给出的产品白底图，画面整体透视以我的白底图和产品为准，画面整体透视一致，不要错；当白底图中多个产品的透视明显不一致时，此条不适用。";
 }
 

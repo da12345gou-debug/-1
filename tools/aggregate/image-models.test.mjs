@@ -109,7 +109,7 @@ test('generation sends only selected references for either model and layout', as
       assert.equal(form.get('n'), '1');
       assert.match(form.get('prompt'), /没有主标题，没有副标题/);
       assert.match(form.get('prompt'), /没有额外悬浮装饰元素/);
-      assert.ok(form.get('prompt').endsWith('画面的镜头视角严格按照我给出的产品白底图；当白底图中多个产品的透视明显不一致时，此条不适用。'));
+      assert.ok(form.get('prompt').endsWith('画面的镜头视角严格按照我给出的产品白底图，画面整体透视以我的白底图和产品为准，画面整体透视一致，不要错；当白底图中多个产品的透视明显不一致时，此条不适用。'));
       assert.equal(form.getAll('image[]').length, removeRobot ? 1 : 2);
       assert.equal(form.getAll('image[]')[0].name, 'product-reference.png');
       if (removeRobot) assert.doesNotMatch(form.get('prompt'), /机器人|吉祥物|白色机器角色|脸部屏幕|蓝色尾焰/);
