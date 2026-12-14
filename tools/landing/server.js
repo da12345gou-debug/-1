@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import dns from "node:dns";
+import { createActivity } from '../activity-node.mjs';
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -12,6 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "public");
 const portalPath = path.join(publicDir, "portal.html");
 const outputDir = path.resolve(process.env.OUTPUT_DIR || path.join(__dirname, "outputs"));
+const activity=createActivity({source:'workbench',secret:process.env.WORKBENCH_BUDGET_SECRET||process.env.WORKBENCH_OWNER_PASSWORD||process.env.WORKBENCH_ACCESS_PASSWORD||'isolated-test',dir:path.join(outputDir,'_activity-outbox'),enabled:process.env.COMBINED_WORKBENCH==='1'&&process.env.NODE_ENV!=='test'});
 const uploadDir = path.join(__dirname, "uploads");
 const rulesPath = path.join(__dirname, "LANDING_PAGE_TYPE_RULES.md");
 const port = Number(process.env.PORT || 4174);
@@ -299,7 +301,7 @@ async function fetchOpenAI(url, options = {}, attempts = 3) {
     const timeoutMs = openAiFetchTimeoutMs();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      return await fetch(url, { ...options, signal: controller.signal });
+      return await activity.fetch(url, { ...options, signal: controller.signal });
     } catch (error) {
       lastError = error?.name === "AbortError" ? makeOpenAiTimeoutError(timeoutMs) : error;
       if (lastError.status === 504 || attempt === attempts) break;
@@ -675,7 +677,7 @@ async function handleGenerate(req, res) {
     generationJobs.set(jobId, job);
     setTimeout(() => generationJobs.delete(jobId), 2 * 60 * 60 * 1000);
 
-    runGenerateJob(body, (progress, total, message) => {
+    activity.context(process.env.COMBINED_WORKBENCH==='1'?body.__activity?.actor:null,{title:body.__activity?.title||'落地页延展',requestId:jobId},()=>runGenerateJob(body, (progress, total, message) => {
       Object.assign(job, {
         status: "running",
         progress,
@@ -683,7 +685,7 @@ async function handleGenerate(req, res) {
         message,
         updatedAt: Date.now()
       });
-    }).then((result) => {
+    })).then((result) => {
       Object.assign(job, {
         status: "done",
         progress: result.segmentCount,
