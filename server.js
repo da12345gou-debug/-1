@@ -13,6 +13,7 @@ import { readBudgetReceipts, budgetReceiptCookie } from "./tools/generation-budg
 import { TrustedDevices } from "./tools/trusted-device.mjs";
 import { resolveGenerationModels } from "./tools/aggregate/image-models.mjs";
 import { visualEngineMount, serveVisualEngine } from "./tools/visual-engine-server.mjs";
+import { createActivity } from "./tools/activity-node.mjs";
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -27,6 +28,7 @@ const accessPassword = String(process.env.WORKBENCH_ACCESS_PASSWORD || process.e
 const ownerAccessPassword = String(process.env.WORKBENCH_OWNER_PASSWORD || "").trim();
 if (!accessPassword) throw new Error("请通过部署环境配置 WORKBENCH_ACCESS_PASSWORD。");
 const budgetSecret = String(process.env.WORKBENCH_BUDGET_SECRET || ownerAccessPassword || accessPassword);
+const activity=createActivity({source:'workbench',secret:budgetSecret,dir:path.join(generatedOutputRoot,'_activity-outbox'),clientPath:new URL('./tools/activity-client.js',import.meta.url)});
 const trustedDevices = new TrustedDevices(budgetSecret);
 const sharedDailyLimit = Number(process.env.SHARED_DAILY_LIMIT || 20);
 const sharedAggregateDailyLimit = Number(process.env.SHARED_AGGREGATE_DAILY_LIMIT || 5);
@@ -486,7 +488,8 @@ async function serveIndex(req, res) {
     res.end();
     return;
   }
-  res.end(template.replace("__AUTH_STATE__", JSON.stringify(authState).replaceAll("<", "\\u003c")));
+  const rendered=template.replace("__AUTH_STATE__", JSON.stringify(authState).replaceAll("<", "\\u003c"));
+  res.end(isAuthorized(req)?activity.inject(rendered):rendered);
 }
 
 async function checkTool(tool) {
@@ -659,6 +662,7 @@ async function proxyMountedTool(req, res, tool, pathname) {
   }
   const controller = new AbortController();
   const timeoutMs = tool.id === "extend" && upstreamPath === "/api/extend-image" ? 5 * 60 * 1000 : 30000;
+  if(req.method==='POST'&&upstreamPath==='/api/generate'&&parsedBody){parsedBody.__activity={actor:activity.actor(req),title:tool.name,requestId:crypto.randomUUID()};body=Buffer.from(JSON.stringify(parsedBody),'utf8');}
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let upstream;
   try {
@@ -680,6 +684,7 @@ async function proxyMountedTool(req, res, tool, pathname) {
     contentType.includes("application/json")
   ) {
     let text = rewriteToolText(await upstream.text(), tool, upstreamPath);
+    if(contentType.includes('text/html'))text=activity.inject(text);
     if (quota.budget && contentType.includes("application/json")) {
       try { text = JSON.stringify({ ...JSON.parse(text), budget: quota.budget }); } catch {}
     }
@@ -843,6 +848,7 @@ async function handleGeneratedImageFile(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   try {
+    if(await activity.route(req,res,isAuthorized(req)))return;
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (req.method === "POST" && url.pathname === "/api/admin/unlimited-device-grant") {
       if (!isOwner(req)) return sendJson(res, 403, { error: "仅管理员可签发设备授权。" });
