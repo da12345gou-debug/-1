@@ -7,12 +7,14 @@ import crypto from "node:crypto";
 import dns from "node:dns";
 import { resolveDemoImageRequest } from "./image-models.mjs";
 import { buildV15Prompt } from "./preserve-original.mjs";
+import { createActivity } from '../activity-node.mjs';
 
 dns.setDefaultResultOrder("ipv4first");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "web");
 const outputDir = path.resolve(process.env.OUTPUT_DIR || path.join(__dirname, "outputs"));
+const activity=createActivity({source:'workbench',secret:process.env.WORKBENCH_BUDGET_SECRET||process.env.WORKBENCH_OWNER_PASSWORD||process.env.WORKBENCH_ACCESS_PASSWORD||'isolated-test',dir:path.join(outputDir,'_activity-outbox'),enabled:process.env.COMBINED_WORKBENCH==='1'&&process.env.NODE_ENV!=='test'});
 const port = Number(process.env.PORT || 4188);
 const maxBodyBytes = 48 * 1024 * 1024;
 const sessions = new Map();
@@ -374,7 +376,7 @@ async function fetchOpenAI(url, options = {}, attempts = 3) {
     const timeoutMs = openAiFetchTimeoutMs();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      return await fetch(url, { ...options, signal: controller.signal });
+      return await activity.fetch(url, { ...options, signal: controller.signal });
     } catch (error) {
       lastError = error?.name === "AbortError" ? makeOpenAiTimeoutError(timeoutMs) : error;
       if (lastError.status === 504 || attempt === attempts) break;
@@ -665,7 +667,7 @@ async function handleGenerate(req, res) {
       estimatedSeconds: mode === "v2" ? 360 : 180
     };
     jobs.set(id, job);
-    runGenerateJob(job, body);
+    activity.context(skipAuth?body.__activity?.actor:null,{title:body.__activity?.title||'一键换品',requestId:id},()=>runGenerateJob(job, body));
     sendJson(res, 202, { jobId: id, status: job.status, estimatedSeconds: job.estimatedSeconds, mode });
   } catch (error) {
     const cause = error.cause?.code || error.cause?.message;
