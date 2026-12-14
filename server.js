@@ -972,6 +972,7 @@ const server = http.createServer(async (req, res) => {
 export { server };
 if (process.env.NODE_ENV !== "test") {
   server.listen(port, host, () => {
+    activity.start();
     process.stdout?.write(`GTM combined workbench running on ${host}:${port}\n`);
   });
 }
